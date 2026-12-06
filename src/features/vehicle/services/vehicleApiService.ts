@@ -38,3 +38,7 @@ export async function createVehicle(draft: VehicleDraft): Promise<ApiVehicle> {
 export async function listMyVehicles(): Promise<ApiVehicle[]> {
   return apiFetch<ApiVehicle[]>('/api/v1/my/vehicles');
 }
+
+export async function getVehicle(id: string): Promise<ApiVehicle> {
+  return apiFetch<ApiVehicle>(`/api/v1/my/vehicles/${id}`);
+}

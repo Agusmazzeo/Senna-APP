@@ -4,6 +4,7 @@ import {
   StyleSheet, SafeAreaView,
 } from 'react-native';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface Props<T extends string | number> {
   label: string;
@@ -27,6 +28,7 @@ export function PickerModal<T extends string | number>({
   renderPrefix,
 }: Props<T>) {
   const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const isLocked = disabled || options.length === 0;
 
   return (
@@ -55,7 +57,7 @@ export function PickerModal<T extends string | number>({
       >
         <SafeAreaView style={styles.overlay}>
           <TouchableOpacity style={styles.backdrop} onPress={() => setOpen(false)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: insets.bottom }]}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{label}</Text>
               <TouchableOpacity onPress={() => setOpen(false)}>
@@ -78,7 +80,7 @@ export function PickerModal<T extends string | number>({
                   {item === value && <Text style={styles.optionCheck}>✓</Text>}
                 </TouchableOpacity>
               )}
-              contentContainerStyle={{ paddingBottom: Spacing['2xl'] }}
+              contentContainerStyle={{ paddingBottom: Spacing.base }}
             />
           </View>
         </SafeAreaView>

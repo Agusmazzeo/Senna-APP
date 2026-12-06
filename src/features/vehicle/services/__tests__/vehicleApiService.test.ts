@@ -1,4 +1,5 @@
-import { createVehicle, listMyVehicles } from '../vehicleApiService';
+import { createVehicle, listMyVehicles, getVehicle } from '../vehicleApiService';
+import { toSavedVehicle } from '../../types';
 
 jest.mock('@shared/api', () => ({
   apiFetch: jest.fn(),
@@ -104,5 +105,55 @@ describe('listMyVehicles', () => {
     const result = await listMyVehicles();
     expect(mockApiFetch).toHaveBeenCalledWith('/api/v1/my/vehicles');
     expect(result).toHaveLength(1);
+  });
+});
+
+describe('toSavedVehicle', () => {
+  it('maps catalog_config to catalogConfig when present', () => {
+    const apiVehicleWithConfig = {
+      ...fakeApiVehicle,
+      catalog_config: {
+        id: 'cfg-1',
+        source_code: 'SC001',
+        source: 'catalog-lite',
+        country: 'DO',
+        make: 'Toyota',
+        model: 'Corolla',
+        trim: 'XEI',
+        year: 2022,
+        description: 'Corolla XEI Automatic',
+        features: ['ABS', 'AC'],
+        powertrain: { engineFuelType: 'gasoline', engineHp: 139, transmissionType: 'automatic', drivetrain: 'FWD' },
+        body: null,
+        chassis: null,
+        performance: null,
+        manufacturing: null,
+      },
+    };
+    const saved = toSavedVehicle(apiVehicleWithConfig);
+    expect(saved.catalogConfig).toBeDefined();
+    expect(saved.catalogConfig?.id).toBe('cfg-1');
+    expect(saved.catalogConfig?.powertrain?.engineHp).toBe(139);
+    expect(saved.catalogConfig?.description).toBe('Corolla XEI Automatic');
+  });
+
+  it('leaves catalogConfig undefined when catalog_config is absent', () => {
+    const saved = toSavedVehicle(fakeApiVehicle);
+    expect(saved.catalogConfig).toBeUndefined();
+  });
+});
+
+describe('getVehicle', () => {
+  it('calls GET /api/v1/my/vehicles/:id', async () => {
+    mockApiFetch.mockResolvedValueOnce(fakeApiVehicle);
+    const result = await getVehicle('uuid-123');
+    expect(mockApiFetch).toHaveBeenCalledWith('/api/v1/my/vehicles/uuid-123');
+    expect(result.id).toBe('uuid-123');
+  });
+
+  it('propagates ApiError on failure', async () => {
+    const { ApiError } = require('@shared/api');
+    mockApiFetch.mockRejectedValueOnce(new ApiError(404, { message: 'Not found' }));
+    await expect(getVehicle('bad-id')).rejects.toMatchObject({ status: 404 });
   });
 });

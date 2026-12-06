@@ -36,6 +36,45 @@ export interface ManufacturingConfig {
   platform?: string;
 }
 
+// API-shape catalog config (snake_case keys from sennaAPI response)
+export interface ApiCatalogConfig {
+  id: string;
+  source_code: string;
+  source: string;
+  country: string;
+  make: string;
+  model: string;
+  trim: string;
+  year: number;
+  description?: string | null;
+  features: string[];
+  powertrain?: PowertrainConfig | null;
+  body?: BodyConfig | null;
+  chassis?: ChassisConfig | null;
+  performance?: PerformanceConfig | null;
+  manufacturing?: ManufacturingConfig | null;
+}
+
+export function mapApiCatalogConfig(c: ApiCatalogConfig): CatalogVehicleConfig {
+  return {
+    id: c.id,
+    sourceCode: c.source_code,
+    source: c.source,
+    country: c.country,
+    make: c.make,
+    model: c.model,
+    trim: c.trim,
+    year: c.year,
+    ...(c.description != null && { description: c.description }),
+    features: c.features,
+    ...(c.powertrain != null && { powertrain: c.powertrain }),
+    ...(c.body != null && { body: c.body }),
+    ...(c.chassis != null && { chassis: c.chassis }),
+    ...(c.performance != null && { performance: c.performance }),
+    ...(c.manufacturing != null && { manufacturing: c.manufacturing }),
+  };
+}
+
 export interface CatalogVehicleConfig {
   id: string;
   sourceCode: string;
@@ -111,6 +150,7 @@ export interface ApiVehicle {
   listing_type: string;
   status: string;
   hero_image?: { id: string; cdn_url: string } | null;
+  catalog_config?: ApiCatalogConfig | null;
 }
 
 export function toSavedVehicle(v: ApiVehicle): SavedVehicle {
@@ -126,5 +166,6 @@ export function toSavedVehicle(v: ApiVehicle): SavedVehicle {
     odometer: v.odometer ?? undefined,
     entryMethod: 'manual',
     createdAt: new Date(v.created_at).getTime(),
+    ...(v.catalog_config != null && { catalogConfig: mapApiCatalogConfig(v.catalog_config) }),
   };
 }

@@ -1,34 +1,120 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ScrollView,
+  View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVehicleStore } from '@store/index';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
+import { getVehicle } from '../services/vehicleApiService';
+import { mapApiCatalogConfig } from '../types';
+import type { CatalogVehicleConfig } from '../types';
 
-function FieldRow({ label, value }: { label: string; value?: string | undefined }) {
-  if (!value) return null;
+function FieldRow({ label, value }: { label: string; value?: string | number | undefined }) {
+  if (value == null || value === '') return null;
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+      <Text style={styles.rowValue}>{String(value)}</Text>
     </View>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, loading }: { title: string; children: React.ReactNode; loading?: boolean }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={styles.sectionTitleRow}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {loading && <ActivityIndicator size="small" color={Colors.accent} style={{ marginLeft: Spacing.sm }} />}
+      </View>
       {children}
     </View>
+  );
+}
+
+function ConfigSections({ config }: { config: CatalogVehicleConfig }) {
+  return (
+    <>
+      {(config.powertrain != null) && (
+        <Section title="TREN MOTRIZ">
+          <FieldRow label="Combustible" value={config.powertrain.engineFuelType} />
+          <FieldRow label="Potencia" value={config.powertrain.engineHp != null ? `${config.powertrain.engineHp} HP` : undefined} />
+          <FieldRow label="Transmisión" value={config.powertrain.transmissionType} />
+          <FieldRow label="Tracción" value={config.powertrain.drivetrain} />
+        </Section>
+      )}
+      {(config.body != null) && (
+        <Section title="CARROCERÍA">
+          <FieldRow label="Estilo" value={config.body.bodyStyle} />
+          <FieldRow label="Puertas" value={config.body.doorCount} />
+          <FieldRow label="Asientos" value={config.body.seatCount} />
+          <FieldRow label="Alto" value={config.body.heightMm != null ? `${config.body.heightMm} mm` : undefined} />
+          <FieldRow label="Ancho" value={config.body.widthMm != null ? `${config.body.widthMm} mm` : undefined} />
+        </Section>
+      )}
+      {(config.chassis != null) && (
+        <Section title="CHASIS">
+          <FieldRow label="Neumáticos" value={config.chassis.tireSize} />
+          <FieldRow label="Llantas" value={config.chassis.rimSize != null ? `${config.chassis.rimSize}"` : undefined} />
+          <FieldRow label="Suspensión Delantera" value={config.chassis.suspensionFront} />
+          <FieldRow label="Suspensión Trasera" value={config.chassis.suspensionRear} />
+          <FieldRow label="Frenos Delanteros" value={config.chassis.brakesFront} />
+          <FieldRow label="Frenos Traseros" value={config.chassis.brakesRear} />
+        </Section>
+      )}
+      {(config.performance != null) && (
+        <Section title="PERFORMANCE">
+          <FieldRow label="Vel. Máxima" value={config.performance.topSpeedKmh != null ? `${config.performance.topSpeedKmh} km/h` : undefined} />
+          <FieldRow label="0-100 km/h" value={config.performance.acceleration0100Sec != null ? `${config.performance.acceleration0100Sec} s` : undefined} />
+          <FieldRow label="Consumo mixto" value={config.performance.consumptionMixedL100km != null ? `${config.performance.consumptionMixedL100km} L/100km` : undefined} />
+        </Section>
+      )}
+      {(config.manufacturing != null) && (
+        <Section title="FABRICACIÓN">
+          <FieldRow label="País" value={config.manufacturing.manufacturingCountry} />
+          <FieldRow label="Años" value={config.manufacturing.manufacturingYears} />
+          <FieldRow label="Plataforma" value={config.manufacturing.platform} />
+        </Section>
+      )}
+      {config.features.length > 0 && (
+        <Section title="EQUIPAMIENTO">
+          {config.features.map((f) => (
+            <View key={f} style={styles.row}>
+              <Text style={styles.featureDot}>·</Text>
+              <Text style={[styles.rowValue, { flex: 1, textAlign: 'left' }]}>{f}</Text>
+            </View>
+          ))}
+        </Section>
+      )}
+    </>
   );
 }
 
 export function VehicleDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const vehicle = useVehicleStore((s) => s.savedVehicles.find((v) => v.id === id));
+  const [detailConfig, setDetailConfig] = useState<CatalogVehicleConfig | null>(
+    vehicle?.catalogConfig ?? null
+  );
+  const [configLoading, setConfigLoading] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    // If we already have config from store (e.g. freshly created), skip fetch
+    if (detailConfig != null) return;
+    let cancelled = false;
+    setConfigLoading(true);
+    getVehicle(id)
+      .then((apiVehicle) => {
+        if (cancelled) return;
+        if (apiVehicle.catalog_config != null) {
+          setDetailConfig(mapApiCatalogConfig(apiVehicle.catalog_config));
+        }
+      })
+      .catch(() => { /* silently ignore — basic data still shows */ })
+      .finally(() => { if (!cancelled) setConfigLoading(false); });
+    return () => { cancelled = true; };
+  }, [id]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!vehicle) {
     return (
@@ -50,7 +136,6 @@ export function VehicleDetailScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      {/* Top bar */}
       <View style={styles.topBar}>
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backText}>‹ Volver</Text>
@@ -74,7 +159,7 @@ export function VehicleDetailScreen() {
           </View>
         </View>
 
-        {/* Data sections */}
+        {/* Identification */}
         <Section title="IDENTIFICACIÓN">
           <FieldRow label="Patente" value={vehicle.licensePlate} />
           <FieldRow label="Cédula" value={vehicle.cedula} />
@@ -82,8 +167,9 @@ export function VehicleDetailScreen() {
           <FieldRow label="Motor" value={vehicle.engineNumber} />
         </Section>
 
+        {/* Vehicle basics */}
         <Section title="VEHÍCULO">
-          <FieldRow label="Año" value={vehicle.year != null ? String(vehicle.year) : undefined} />
+          <FieldRow label="Año" value={vehicle.year} />
           <FieldRow label="Marca" value={vehicle.make} />
           <FieldRow label="Modelo" value={vehicle.model} />
           <FieldRow label="Versión" value={vehicle.trim} />
@@ -94,12 +180,17 @@ export function VehicleDetailScreen() {
 
         {vehicle.odometer != null && (
           <Section title="ESTADO">
-            <FieldRow
-              label="Odómetro"
-              value={`${vehicle.odometer.toLocaleString('es-AR')} km`}
-            />
+            <FieldRow label="Odómetro" value={`${vehicle.odometer.toLocaleString('es-AR')} km`} />
           </Section>
         )}
+
+        {/* Full config sections (from API) */}
+        {configLoading && !detailConfig && (
+          <Section title="ESPECIFICACIONES" loading>
+            <View style={styles.configLoadingPlaceholder} />
+          </Section>
+        )}
+        {detailConfig && <ConfigSections config={detailConfig} />}
 
         {/* Capture actions */}
         <View style={styles.actions}>
@@ -156,9 +247,7 @@ const styles = StyleSheet.create({
 
   scroll: { padding: Spacing.xl, paddingBottom: Spacing['5xl'] },
 
-  hero: {
-    marginBottom: Spacing.xl,
-  },
+  hero: { marginBottom: Spacing.xl },
   heroTitle: { ...TextStyle.heading1, color: Colors.textPrimary },
   heroPlate: { ...TextStyle.monoLarge, color: Colors.textSecondary, marginTop: Spacing.xs },
   heroBadgeRow: {
@@ -186,7 +275,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.base,
     ...Shadow.sm,
   },
-  sectionTitle: { ...TextStyle.label, color: Colors.textMuted, marginBottom: Spacing.sm },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm },
+  sectionTitle: { ...TextStyle.label, color: Colors.textMuted },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -197,6 +287,9 @@ const styles = StyleSheet.create({
   },
   rowLabel: { ...TextStyle.body, color: Colors.textSecondary, flex: 1 },
   rowValue: { ...TextStyle.body, color: Colors.textPrimary, flex: 2, textAlign: 'right' },
+  featureDot: { ...TextStyle.body, color: Colors.accent, marginRight: Spacing.sm, width: 16 },
+
+  configLoadingPlaceholder: { height: 40 },
 
   actions: { marginTop: Spacing.sm },
   actionsLabel: { ...TextStyle.label, color: Colors.textMuted, marginBottom: Spacing.sm },
