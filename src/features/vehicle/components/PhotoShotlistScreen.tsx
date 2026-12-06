@@ -1,85 +1,120 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, FlatList } from 'react-native';
+import {
+  View, Text, TouchableOpacity, StyleSheet, FlatList,
+  ActivityIndicator, Image,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { VEHICLE_GUIDES } from '@features/vehicle-guides/data/angles';
-import type { VehicleAngle } from '@features/vehicle-guides';
+import { useShotlist } from '@features/shotlist/hooks/useShotlist';
+import { useCaptureSessionStore } from '@store/index';
+import { uploadVehicleImage } from '@features/shotlist/services/vehicleImageUploadService';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
-
-const ANGLE_LABELS_ES: Record<VehicleAngle, string> = {
-  'front-34':       'Frente 3/4',
-  'driver-side':    'Lateral conductor',
-  'rear-34':        'Atrás 3/4',
-  'passenger-side': 'Lateral acompañante',
-  'front-straight': 'Frente derecho',
-  'rear-straight':  'Atrás derecho',
-  'dashboard':      'Tablero',
-  'odometer':       'Odómetro',
-  'vin':            'VIN / Chasis',
-};
-
-const ANGLE_INSTRUCTIONS_ES: Partial<Record<VehicleAngle, string>> = {
-  'front-34':       'Posicioná el vehículo en 45°. Frente y lado conductor visibles.',
-  'driver-side':    'Encuadrá el perfil lateral completo. Las cuatro ruedas visibles.',
-  'rear-34':        'Posicioná el vehículo en 45°. Atrás y lado acompañante visibles.',
-  'passenger-side': 'Espejo del lateral conductor.',
-  'front-straight': 'Frente centrado. Parrilla al centro del cuadro.',
-  'rear-straight':  'Atrás centrado. Insignia al centro.',
-  'dashboard':      'Fotografiá el tablero desde el asiento del conductor.',
-  'odometer':       'Acercate al odómetro. El kilometraje debe ser legible.',
-  'vin':            'Fotografiá la placa del VIN o número de chasis.',
-};
-
-const SHOTLIST_ANGLES: VehicleAngle[] = [
-  'front-34', 'driver-side', 'rear-34', 'passenger-side',
-  'front-straight', 'rear-straight', 'dashboard', 'odometer',
-];
-
-interface ShotRow { angle: VehicleAngle; label: string; instructions: string; }
-
-const SHOT_ROWS: ShotRow[] = SHOTLIST_ANGLES.map((angle) => ({
-  angle,
-  label: ANGLE_LABELS_ES[angle],
-  instructions: ANGLE_INSTRUCTIONS_ES[angle] ?? VEHICLE_GUIDES[angle]?.instructions ?? '',
-}));
+import type { ShotlistItem } from '@features/shotlist/types';
 
 export function PhotoShotlistScreen() {
-  const [captured, setCaptured] = useState<Set<VehicleAngle>>(new Set());
+  const { shotlist, loading, error } = useShotlist();
+  const vehicleID = useCaptureSessionStore((s) => s.vehicleID);
+  const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
+  const setActiveShotlistItemSlug = useCaptureSessionStore((s) => s.setActiveShotlistItemSlug);
+  const clearSession = useCaptureSessionStore((s) => s.clearSession);
 
-  function handleCapture(angle: VehicleAngle) {
-    setCaptured((prev) => new Set([...prev, angle]));
-    router.push('/(app)/record');
+  const [uploading, setUploading] = useState(false);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={[styles.safe, styles.centered]}>
+        <ActivityIndicator size="large" color={Colors.accent} />
+        <Text style={styles.loadingText}>Cargando lista de fotos...</Text>
+      </SafeAreaView>
+    );
   }
 
-  const capturedCount = captured.size;
-  const totalCount = SHOT_ROWS.length;
+  if (error || !shotlist) {
+    return (
+      <SafeAreaView style={[styles.safe, styles.centered]}>
+        <Text style={styles.errorTitle}>No se pudo cargar la lista</Text>
+        <Text style={styles.errorDetail}>{error?.message ?? 'Error desconocido'}</Text>
+        <TouchableOpacity
+          style={styles.retryBtn}
+          onPress={() => router.replace('/(app)/photo-shotlist')}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.retryBtnText}>Reintentar</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
+  const items = shotlist.items;
+  const capturedCount = Object.keys(capturedPhotos).length;
+  const totalCount = items.length;
+
+  function handleCapture(item: ShotlistItem) {
+    setActiveShotlistItemSlug(item.slug);
+    router.push('/(app)/photo-capture');
+  }
+
+  async function handleFinish() {
+    const slugs = Object.keys(capturedPhotos);
+    if (slugs.length === 0 || !vehicleID) {
+      clearSession();
+      router.replace('/(app)/menu');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      for (const slug of slugs) {
+        await uploadVehicleImage(vehicleID, slug, capturedPhotos[slug].uri);
+      }
+    } catch (err) {
+      console.error('[PhotoShotlist] Upload failed:', err);
+    } finally {
+      setUploading(false);
+      clearSession();
+      router.replace('/(app)/menu');
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.replace('/(app)/menu')}>
+        <TouchableOpacity onPress={() => { clearSession(); router.replace('/(app)/menu'); }}>
           <Text style={styles.backText}>✕ Salir</Text>
         </TouchableOpacity>
         <Text style={styles.screenTitle}>Lista de Fotos</Text>
         <Text style={styles.counter}>{capturedCount}/{totalCount}</Text>
       </View>
+
       <FlatList
-        data={SHOT_ROWS}
-        keyExtractor={(item) => item.angle}
+        data={items}
+        keyExtractor={(item) => item.id}
         renderItem={({ item }) => {
-          const done = captured.has(item.angle);
+          const done = capturedPhotos[item.slug] != null;
           return (
             <View style={[styles.row, done && styles.rowDone]}>
-              <View style={[styles.checkCircle, done && styles.checkCircleDone]}>
-                {done && <Text style={styles.checkMark}>✓</Text>}
-              </View>
+              {item.avatar_cdn_url != null ? (
+                <Image
+                  source={{ uri: item.avatar_cdn_url }}
+                  style={styles.avatar}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={[styles.checkCircle, done && styles.checkCircleDone]}>
+                  {done && <Text style={styles.checkMark}>✓</Text>}
+                </View>
+              )}
               <View style={styles.rowContent}>
-                <Text style={[styles.rowLabel, done && styles.rowLabelDone]}>{item.label}</Text>
-                <Text style={styles.rowInstructions}>{item.instructions}</Text>
+                <Text style={[styles.rowLabel, done && styles.rowLabelDone]}>
+                  {item.name}
+                </Text>
+                {item.description != null && (
+                  <Text style={styles.rowInstructions}>{item.description}</Text>
+                )}
               </View>
               <TouchableOpacity
                 style={[styles.captureBtn, done && styles.captureBtnDone]}
-                onPress={() => handleCapture(item.angle)}
+                onPress={() => handleCapture(item)}
                 activeOpacity={0.7}
               >
                 <Text style={[styles.captureBtnText, done && styles.captureBtnTextDone]}>
@@ -92,10 +127,21 @@ export function PhotoShotlistScreen() {
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         ListFooterComponent={
-          <TouchableOpacity style={styles.finishBtn} onPress={() => router.replace('/(app)/menu')} activeOpacity={0.8}>
-            <Text style={styles.finishBtnText}>
-              {capturedCount === totalCount ? '¡Listo! Volver al menú' : 'Finalizar y volver al menú'}
-            </Text>
+          <TouchableOpacity
+            style={[styles.finishBtn, uploading && styles.finishBtnUploading]}
+            onPress={handleFinish}
+            disabled={uploading}
+            activeOpacity={0.8}
+          >
+            {uploading ? (
+              <ActivityIndicator color={Colors.white} />
+            ) : (
+              <Text style={styles.finishBtnText}>
+                {capturedCount === totalCount
+                  ? '¡Listo! Volver al menú'
+                  : 'Finalizar y volver al menú'}
+              </Text>
+            )}
           </TouchableOpacity>
         }
       />
@@ -105,6 +151,7 @@ export function PhotoShotlistScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.canvas },
+  centered: { justifyContent: 'center', alignItems: 'center', gap: Spacing.base },
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md,
@@ -122,6 +169,7 @@ const styles = StyleSheet.create({
     padding: Spacing.base, marginBottom: Spacing.sm, gap: Spacing.sm, ...Shadow.sm,
   },
   rowDone: { borderColor: Colors.successBorder, backgroundColor: Colors.successLight },
+  avatar: { width: 40, height: 40, borderRadius: Radius.md },
   checkCircle: {
     width: 28, height: 28, borderRadius: 14, borderWidth: 2,
     borderColor: Colors.border, justifyContent: 'center', alignItems: 'center',
@@ -143,5 +191,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.textPrimary, borderRadius: Radius.lg,
     paddingVertical: Spacing.lg, alignItems: 'center', marginTop: Spacing.base, ...Shadow.md,
   },
+  finishBtnUploading: { backgroundColor: Colors.textSecondary },
   finishBtnText: { ...TextStyle.ctaLarge, color: Colors.white },
+  loadingText: { ...TextStyle.body, color: Colors.textSecondary, marginTop: Spacing.sm },
+  errorTitle: { ...TextStyle.heading3, color: Colors.textPrimary },
+  errorDetail: { ...TextStyle.body, color: Colors.textSecondary, textAlign: 'center', paddingHorizontal: Spacing.xl },
+  retryBtn: {
+    backgroundColor: Colors.accent, borderRadius: Radius.md,
+    paddingVertical: Spacing.sm, paddingHorizontal: Spacing.xl, marginTop: Spacing.base,
+  },
+  retryBtnText: { ...TextStyle.cta, color: Colors.white },
 });

@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { useVehicleStore } from '@store/index';
+import { useVehicleStore, useCaptureSessionStore } from '@store/index';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
 import type { VehicleDraft, VehicleFormData, SavedVehicle } from '../types';
 import { createVehicle } from '../services/vehicleApiService';
@@ -97,6 +97,7 @@ export function VehicleConfirmScreen() {
       const saved = toSavedVehicle(apiVehicle);
       addVehicle(saved);
       clearDraft();
+      useCaptureSessionStore.getState().setVehicleID(apiVehicle.id);
       setSubmitState('success');
       setTimeout(() => {
         router.replace('/(app)/vehicle-capture-choice');
