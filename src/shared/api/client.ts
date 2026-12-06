@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './config';
+import { getSennaApiUrl } from './config';
 import { useAuthStore } from '@store/authStore';
 
 export class ApiError extends Error {
@@ -23,7 +23,7 @@ export async function apiFetch<T = unknown>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${getSennaApiUrl()}${path}`, {
     ...options,
     headers,
   });

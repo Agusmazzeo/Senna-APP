@@ -21,6 +21,7 @@ interface VehicleState {
   savedVehicles: SavedVehicle[];
   setDraft: (fields: VehicleDraft) => void;
   clearDraft: () => void;
+  removeCatalogConfig: () => void;
   addVehicle: (vehicle: SavedVehicle) => void;
   isFetching: boolean;
   fetchError: string | null;
@@ -32,6 +33,11 @@ export const useVehicleStore = create<VehicleState>()((set) => ({
   savedVehicles: loadVehicles(),
   setDraft: (fields) => set((s) => ({ draft: { ...s.draft, ...fields } })),
   clearDraft: () => set({ draft: {} }),
+  removeCatalogConfig: () =>
+    set((s) => {
+      const { catalogConfig: _removed, ...rest } = s.draft;
+      return { draft: rest };
+    }),
   addVehicle: (vehicle) =>
     set((s) => {
       const next = [vehicle, ...s.savedVehicles];

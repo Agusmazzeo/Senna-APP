@@ -1,84 +1,154 @@
-// Mock Argentine vehicle catalog.
-// Real implementation: replace each function body with fetch() to your catalog microservice.
+import { catalogGql } from './catalogGraphqlClient';
+import type { CatalogVehicleConfig, PowertrainConfig, BodyConfig, ChassisConfig, PerformanceConfig, ManufacturingConfig } from '@features/vehicle/types';
 
-const YEARS = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015];
-
-const ALL_MAKES = [
-  'Chevrolet', 'Citroën', 'Fiat', 'Ford', 'Honda',
-  'Nissan', 'Peugeot', 'Renault', 'Toyota', 'Volkswagen',
-];
-
-const MODELS_BY_MAKE: Record<string, string[]> = {
-  Chevrolet:  ['Cruze', 'Onix', 'S10', 'Tracker'],
-  Citroën:    ['Berlingo', 'C3', 'C4', 'C5 Aircross'],
-  Fiat:       ['Cronos', 'Palio', 'Pulse', 'Strada', 'Uno'],
-  Ford:       ['EcoSport', 'Focus', 'Ka', 'Ranger'],
-  Honda:      ['City', 'Civic', 'CR-V', 'HR-V'],
-  Nissan:     ['Frontier', 'Kicks', 'March', 'Versa'],
-  Peugeot:    ['208', '2008', '308', '3008', '408'],
-  Renault:    ['Clio', 'Duster', 'Kangoo', 'Logan', 'Sandero'],
-  Toyota:     ['Corolla', 'Etios', 'Hilux', 'RAV4', 'Yaris'],
-  Volkswagen: ['Amarok', 'Gol', 'Polo', 'Tiguan', 'Vento'],
-};
-
-const TRIMS_BY_MODEL: Record<string, string[]> = {
-  '208':     ['Active', 'Allure', 'Feline', 'GT Line'],
-  '2008':    ['Active', 'Allure', 'GT Line'],
-  '308':     ['Active', 'Allure', 'GT'],
-  '3008':    ['Active', 'Allure', 'GT'],
-  '408':     ['Active', 'Allure'],
-  Gol:       ['Comfortline', 'Highline', 'Trend'],
-  Polo:      ['Comfortline', 'Highline', 'TSI'],
-  Vento:     ['Comfortline', 'Highline'],
-  Onix:      ['Joy', 'LT', 'LTZ', 'Premier'],
-  Cruze:     ['LT', 'LTZ', 'Premier'],
-  Corolla:   ['Base', 'SE-G', 'XEI', 'XLi'],
-  Hilux:     ['DX', 'SRV', 'SRX'],
-  Clio:      ['Authentique', 'Expression', 'Mío'],
-  Logan:     ['Authentique', 'Expression'],
-  Duster:    ['Authentique', 'Expression', 'Iconic'],
-  Tracker:   ['LT', 'LTZ', 'Premier'],
-  EcoSport:  ['S', 'SE', 'Titanium', 'Storm'],
-  Kicks:     ['Advance', 'Exclusive', 'Sense'],
-  'HR-V':    ['LX', 'EX', 'EXL', 'Touring'],
-  Sandero:   ['Authentique', 'Expression', 'Stepway'],
-  Yaris:     ['XS', 'XLS', 'XLS Pack'],
-  Cronos:    ['Drive', 'Like', 'Precision'],
-  Strada:    ['Endurance', 'Freedom', 'Volcano'],
-  Civic:     ['i-Style', 'Sport', 'Turbo'],
-  Frontier:  ['S', 'X-Gear', 'LE'],
-};
-
-export const COLORS = [
+// UI-only color data — not sourced from Catalog API
+export const COLORS: string[] = [
   'Blanco', 'Negro', 'Gris', 'Plata', 'Rojo',
   'Azul', 'Verde', 'Beige', 'Naranja', 'Marrón',
 ];
 
 export const COLOR_HEX_MAP: Record<string, string> = {
-  Blanco:  '#F5F5F5',
-  Negro:   '#1A1A1A',
-  Gris:    '#808080',
-  Plata:   '#C0C0C0',
-  Rojo:    '#DC2626',
-  Azul:    '#2563EB',
-  Verde:   '#16A34A',
-  Beige:   '#D4B896',
+  Blanco: '#F5F5F5',
+  Negro: '#1A1A1A',
+  Gris: '#808080',
+  Plata: '#C0C0C0',
+  Rojo: '#DC2626',
+  Azul: '#2563EB',
+  Verde: '#16A34A',
+  Beige: '#D4B896',
   Naranja: '#EA580C',
-  Marrón:  '#92400E',
+  Marrón: '#92400E',
 };
 
+const LIST_CONFIGS_QUERY = `
+  query ListConfigs($input: ListVehicleConfigurationsInput!) {
+    listVehicleConfigurations(input: $input) {
+      items {
+        id
+        sourceCode
+        source
+        country
+        make
+        model
+        trim
+        year
+        description
+        features
+        powertrain {
+          engineFuelType
+          engineHp
+          transmissionType
+          drivetrain
+        }
+        body {
+          bodyStyle
+          doorCount
+          seatCount
+          heightMm
+          widthMm
+        }
+        chassis {
+          tireSize
+          rimSize
+          suspensionFront
+          suspensionRear
+          brakesFront
+          brakesRear
+        }
+        performance {
+          topSpeedKmh
+          acceleration0100Sec
+          consumptionMixedL100km
+        }
+        manufacturing {
+          manufacturingCountry
+          manufacturingYears
+          platform
+        }
+      }
+      total
+    }
+  }
+`;
+
+export interface GqlVehicleConfig {
+  id: string;
+  sourceCode: string;
+  source: string;
+  country: string;
+  make: string;
+  model: string;
+  trim: string;
+  year: number;
+  description: string | null;
+  features: string[];
+  powertrain: Record<string, unknown> | null;
+  body: Record<string, unknown> | null;
+  chassis: Record<string, unknown> | null;
+  performance: Record<string, unknown> | null;
+  manufacturing: Record<string, unknown> | null;
+}
+
+interface ListResult {
+  listVehicleConfigurations: {
+    items: GqlVehicleConfig[];
+    total: number;
+  };
+}
+
+async function queryConfigs(input: Record<string, unknown>): Promise<GqlVehicleConfig[]> {
+  const data = await catalogGql<ListResult>(LIST_CONFIGS_QUERY, { input });
+  return data.listVehicleConfigurations.items;
+}
+
 export async function fetchYears(): Promise<number[]> {
-  return YEARS;
+  const items = await queryConfigs({ limit: 5000 });
+  const years = [...new Set(items.map((i) => i.year))];
+  return years.sort((a, b) => b - a);
 }
 
-export async function fetchMakes(_year: number): Promise<string[]> {
-  return ALL_MAKES;
+export async function fetchMakes(year: number): Promise<string[]> {
+  const items = await queryConfigs({ yearFrom: year, yearTo: year, limit: 5000 });
+  return [...new Set(items.map((i) => i.make))].sort();
 }
 
-export async function fetchModels(make: string, _year: number): Promise<string[]> {
-  return MODELS_BY_MAKE[make] ?? [];
+export async function fetchModels(make: string, year: number): Promise<string[]> {
+  const items = await queryConfigs({ make, yearFrom: year, yearTo: year, limit: 5000 });
+  return [...new Set(items.map((i) => i.model))].sort();
 }
 
-export async function fetchTrims(make: string, model: string, _year: number): Promise<string[]> {
-  return TRIMS_BY_MODEL[model] ?? TRIMS_BY_MODEL[`${make}-${model}`] ?? [];
+export async function fetchTrims(make: string, model: string, year: number): Promise<string[]> {
+  const items = await queryConfigs({ make, model, yearFrom: year, yearTo: year, limit: 5000 });
+  return [...new Set(items.map((i) => i.trim))].sort();
+}
+
+function mapToCatalogConfig(raw: GqlVehicleConfig): CatalogVehicleConfig {
+  return {
+    id: raw.id,
+    sourceCode: raw.sourceCode,
+    source: raw.source,
+    country: raw.country,
+    make: raw.make,
+    model: raw.model,
+    trim: raw.trim,
+    year: raw.year,
+    ...(raw.description != null && { description: raw.description }),
+    features: raw.features,
+    ...(raw.powertrain != null && { powertrain: raw.powertrain as PowertrainConfig }),
+    ...(raw.body != null && { body: raw.body as BodyConfig }),
+    ...(raw.chassis != null && { chassis: raw.chassis as ChassisConfig }),
+    ...(raw.performance != null && { performance: raw.performance as PerformanceConfig }),
+    ...(raw.manufacturing != null && { manufacturing: raw.manufacturing as ManufacturingConfig }),
+  };
+}
+
+export async function fetchVehicleConfiguration(
+  make: string,
+  model: string,
+  trim: string,
+  year: number,
+): Promise<CatalogVehicleConfig | null> {
+  const items = await queryConfigs({ make, model, yearFrom: year, yearTo: year, limit: 100 });
+  const raw = items.find((i) => i.trim === trim) ?? null;
+  return raw != null ? mapToCatalogConfig(raw) : null;
 }

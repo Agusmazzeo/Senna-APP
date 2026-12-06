@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, KeyboardAvoidingView, Platform,
+  ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import { useVehicleStore } from '@store/index';
 import { useVehicleCatalog } from '../hooks/useVehicleCatalog';
 import { PickerModal } from './PickerModal';
-import { COLORS, COLOR_HEX_MAP } from '../services/catalogService';
+import { COLORS, COLOR_HEX_MAP, fetchVehicleConfiguration } from '../services/catalogService';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
 
 function ColorDot({ colorName }: { colorName: string | number }) {
@@ -23,6 +23,7 @@ function ColorDot({ colorName }: { colorName: string | number }) {
 export function ManualEntryScreen() {
   const insets = useSafeAreaInsets();
   const setDraft = useVehicleStore((s) => s.setDraft);
+  const removeCatalogConfig = useVehicleStore((s) => s.removeCatalogConfig);
 
   const [year, setYear] = useState<number | undefined>();
   const [make, setMake] = useState<string | undefined>();
@@ -31,6 +32,8 @@ export function ManualEntryScreen() {
   const [color, setColor] = useState<string | undefined>();
   const [licensePlate, setLicensePlate] = useState('');
   const [odometer, setOdometer] = useState('');
+  const [configLoading, setConfigLoading] = useState(false);
+  const latestTrimRef = useRef<string | null>(null);
 
   const { years, makes, models, trims } = useVehicleCatalog(year, make, model);
 
@@ -42,17 +45,45 @@ export function ManualEntryScreen() {
     setMake(undefined);
     setModel(undefined);
     setTrim(undefined);
+    removeCatalogConfig();
   }
 
   function handleMakeSelect(m: string) {
     setMake(m);
     setModel(undefined);
     setTrim(undefined);
+    removeCatalogConfig();
   }
 
   function handleModelSelect(m: string) {
     setModel(m);
     setTrim(undefined);
+    removeCatalogConfig();
+  }
+
+  async function handleTrimSelect(value: string) {
+    setTrim(value);
+    latestTrimRef.current = value;
+
+    if (!year || !make || !model) return;
+
+    setConfigLoading(true);
+    try {
+      const config = await fetchVehicleConfiguration(make, model, value, year);
+      if (latestTrimRef.current !== value) return;
+      if (config) {
+        setDraft({ trim: value, catalogConfig: config });
+      } else {
+        setDraft({ trim: value });
+      }
+    } catch (err) {
+      console.warn('Failed to fetch vehicle configuration:', err);
+      setDraft({ trim: value });
+    } finally {
+      if (latestTrimRef.current === value) {
+        setConfigLoading(false);
+      }
+    }
   }
 
   function handleContinue() {
@@ -114,7 +145,7 @@ export function ManualEntryScreen() {
             label="Versión"
             value={trim}
             options={trims}
-            onSelect={setTrim}
+            onSelect={handleTrimSelect}
             disabled={model == null}
             placeholder={
               model == null
@@ -124,6 +155,9 @@ export function ManualEntryScreen() {
                 : 'Seleccioná la versión (opcional)'
             }
           />
+          {configLoading && (
+            <ActivityIndicator size="small" style={{ marginTop: 4 }} color="#666" />
+          )}
           <PickerModal
             label="Color"
             value={color}

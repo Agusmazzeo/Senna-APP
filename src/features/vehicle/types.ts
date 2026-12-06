@@ -1,3 +1,59 @@
+// ---- Catalog-Lite configuration types ----
+
+export interface PowertrainConfig {
+  engineFuelType?: string;
+  engineHp?: number;
+  transmissionType?: string;
+  drivetrain?: string;
+}
+
+export interface BodyConfig {
+  bodyStyle?: string;
+  doorCount?: number;
+  seatCount?: number;
+  heightMm?: number;
+  widthMm?: number;
+}
+
+export interface ChassisConfig {
+  tireSize?: string;
+  rimSize?: number;
+  suspensionFront?: string;
+  suspensionRear?: string;
+  brakesFront?: string;
+  brakesRear?: string;
+}
+
+export interface PerformanceConfig {
+  topSpeedKmh?: number;
+  acceleration0100Sec?: number;
+  consumptionMixedL100km?: number;
+}
+
+export interface ManufacturingConfig {
+  manufacturingCountry?: string;
+  manufacturingYears?: string;
+  platform?: string;
+}
+
+export interface CatalogVehicleConfig {
+  id: string;
+  sourceCode: string;
+  source: string;
+  country: string;
+  make: string;
+  model: string;
+  trim: string;
+  year: number;
+  description?: string;
+  features: string[];
+  powertrain?: PowertrainConfig;
+  body?: BodyConfig;
+  chassis?: ChassisConfig;
+  performance?: PerformanceConfig;
+  manufacturing?: ManufacturingConfig;
+}
+
 export interface VehicleFormData {
   // Identification
   licensePlate: string;
@@ -21,6 +77,7 @@ export interface VehicleFormData {
 
   // Meta
   entryMethod: 'card_scan' | 'manual';
+  catalogConfig?: CatalogVehicleConfig;
 }
 
 // tsconfig has exactOptionalPropertyTypes: true, which means Partial<VehicleFormData>

@@ -3,7 +3,9 @@ import { createVehicle, listMyVehicles } from '../vehicleApiService';
 jest.mock('@shared/api', () => ({
   apiFetch: jest.fn(),
   ApiError: class ApiError extends Error {
-    constructor(public status: number, public body: unknown) { super(); }
+    status: number;
+    body: unknown;
+    constructor(status: number, body: unknown) { super(); this.status = status; this.body = body; }
   },
 }));
 
@@ -26,6 +28,10 @@ const fakeApiVehicle = {
   status: 'AVAILABLE',
 };
 
+beforeEach(() => {
+  mockApiFetch.mockReset();
+});
+
 describe('createVehicle', () => {
   it('calls POST /api/v1/my/vehicles with mapped fields', async () => {
     mockApiFetch.mockResolvedValueOnce(fakeApiVehicle);
@@ -44,6 +50,51 @@ describe('createVehicle', () => {
       body: expect.stringContaining('"plate":"AA123BB"'),
     }));
     expect(result.id).toBe('uuid-123');
+  });
+
+  it('includes catalog_config when present in draft', async () => {
+    const catalogConfig = {
+      id: 'cfg-1',
+      sourceCode: 'SC001',
+      source: 'catalog-lite',
+      country: 'DO',
+      make: 'Toyota',
+      model: 'Corolla',
+      trim: 'LE',
+      year: 2024,
+      features: ['ABS', 'AC'],
+      powertrain: { engineFuelType: 'gasoline', engineHp: 139 },
+      body: { bodyStyle: 'sedan', doorCount: 4 },
+    };
+
+    mockApiFetch.mockResolvedValueOnce(fakeApiVehicle);
+    await createVehicle({
+      make: 'Toyota',
+      model: 'Corolla',
+      trim: 'LE',
+      year: 2024,
+      licensePlate: 'A123456',
+      entryMethod: 'manual',
+      catalogConfig,
+    });
+
+    const callBody = JSON.parse(mockApiFetch.mock.calls[0][1].body);
+    expect(callBody.catalog_config).toBeDefined();
+    expect(callBody.catalog_config.id).toBe('cfg-1');
+    expect(callBody.catalog_config.powertrain.engineHp).toBe(139);
+  });
+
+  it('omits catalog_config when not in draft', async () => {
+    mockApiFetch.mockResolvedValueOnce(fakeApiVehicle);
+    await createVehicle({
+      make: 'Honda',
+      model: 'Civic',
+      year: 2023,
+      entryMethod: 'manual',
+    });
+
+    const callBody = JSON.parse(mockApiFetch.mock.calls[0][1].body);
+    expect(callBody.catalog_config).toBeUndefined();
   });
 });
 

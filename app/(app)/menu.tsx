@@ -3,7 +3,7 @@ import {
   View, Text, TouchableOpacity, StyleSheet,
   FlatList, SafeAreaView, ActivityIndicator,
 } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { useVehicleStore } from '@store/index';
 import { useAuthStore } from '@store/index';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
@@ -107,6 +107,15 @@ export default function MenuScreen() {
         />
 
         <Text style={styles.version}>PoC v0.1.0</Text>
+
+        <TouchableOpacity
+          style={styles.settingsBtn}
+          onPress={() => router.push('/(app)/api-settings' as Href)}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.settingsBtnText}>⚙ API Settings</Text>
+          <Text style={styles.settingsBtnSubtext}>Configure server endpoints</Text>
+        </TouchableOpacity>
 
         {__DEV__ && (
           <TouchableOpacity
@@ -226,4 +235,15 @@ const styles = StyleSheet.create({
     alignItems: 'center' as const,
   },
   devBtnText: { ...TextStyle.bodySmall, color: Colors.white },
+  settingsBtn: {
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.base,
+    marginTop: Spacing.sm,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  settingsBtnText: { ...TextStyle.bodySmall, color: Colors.textSecondary },
+  settingsBtnSubtext: { ...TextStyle.caption, color: Colors.textMuted, marginTop: 2 },
 });
