@@ -34,6 +34,10 @@ interface RecordingOverlayProps {
   bottomSafePad: number;
   /** True when device is in portrait orientation */
   isPortrait: boolean;
+  /** Whether a speed/tilt capture alert is active (SharedValue — avoids re-renders at 60Hz) */
+  captureAlertSV: SharedValue<boolean>;
+  /** Smoothed angular speed in deg/s (SharedValue — avoids re-renders at 60Hz) */
+  smoothedSpeedSV: SharedValue<number>;
 }
 
 const SHAKING_WARN_THRESHOLD = 1.5; // m/s² above gravity
@@ -68,10 +72,20 @@ export function RecordingOverlay({
   focusRing,
   bottomSafePad,
   isPortrait,
+  captureAlertSV,
+  smoothedSpeedSV,
 }: RecordingOverlayProps) {
   const { width, height } = useWindowDimensions();
   const status = useRecordingStore((s) => s.status);
   const timerText = useTimerText(elapsedSeconds);
+
+  // Bridge captureAlertSV (SharedValue, updated at 60Hz) to React state
+  // so JSX conditionals and Text can read it without causing 60 re-renders/sec.
+  const [alertActive, setAlertActive] = useState(false);
+  useAnimatedReaction(
+    () => captureAlertSV.value,
+    (val) => { runOnJS(setAlertActive)(val); },
+  );
 
   // --- Bounding box derived values ---
   const bboxLeft = useDerivedValue(() => detectionBBox.value[0] * width);
@@ -279,6 +293,24 @@ export function RecordingOverlay({
         </View>
       )}
 
+      {/* Speed badge — shown bottom-right while recording */}
+      {ringVisible && (
+        <View style={styles.speedBadge} pointerEvents="none">
+          <View style={[styles.speedPill, alertActive && styles.speedPillAlert]}>
+            <Text style={styles.speedText}>
+              {alertActive ? 'Velocidad: MUY RAPIDO' : 'Velocidad optima: BIEN'}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* Warning banner — shown below top bar when alert is active while recording */}
+      {ringVisible && alertActive && (
+        <View style={styles.warningBanner} pointerEvents="none">
+          <Text style={styles.warningText}>Endereza el telefono y reduce el paso</Text>
+        </View>
+      )}
+
       {/* Stability label — above the meter */}
       <View
         style={[styles.stabLabelContainer, { top: height / 2 - METER_H / 2 - 20 }]}
@@ -315,4 +347,30 @@ const styles = StyleSheet.create({
     fontSize: 9,
     letterSpacing: 1.5,
   },
+  speedBadge: { position: 'absolute', right: 20, bottom: 110 },
+  speedPill: {
+    backgroundColor: 'rgba(21,128,61,0.85)',
+    borderWidth: 1,
+    borderColor: '#22C55E',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  speedPillAlert: { backgroundColor: 'rgba(180,83,9,0.85)', borderColor: '#F59E0B' },
+  speedText: { color: '#FFFFFF', fontFamily: FontFamily.monoMedium, fontSize: 11 },
+  warningBanner: {
+    position: 'absolute',
+    top: 56,
+    left: 40,
+    right: 40,
+    backgroundColor: 'rgba(180,83,9,0.85)',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    zIndex: 25,
+  },
+  warningText: { color: '#FFF', fontFamily: FontFamily.sansSemiBold, fontSize: 13 },
 });
