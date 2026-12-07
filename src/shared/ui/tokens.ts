@@ -303,3 +303,47 @@ export const BannerVariant = {
 } as const;
 
 export type BannerVariantKey = keyof typeof BannerVariant;
+
+// ─── CAMERA HUD ────────────────────────────────────────────────────────────────
+// Colors, sizes, and timing for the full-screen recording overlay.
+// These are always dark-on-dark regardless of app theme.
+export const CameraHUD = {
+  // Backgrounds
+  glassBg:         'rgba(10,10,10,0.88)',
+  glassHeavy:      'rgba(0,0,0,0.70)',
+
+  // Icon / button chrome
+  btnBg:           'rgba(0,0,0,0.55)',
+  btnBorder:       'rgba(255,255,255,0.14)',
+  btnBgActive:     'rgba(14,165,233,0.35)',
+  btnBorderActive: '#0EA5E9',
+  btnSize:         44,
+  btnRadius:       22,
+
+  // HUD text hierarchy
+  textPrimary:     'rgba(255,255,255,0.90)',
+  textDimmed:      'rgba(255,255,255,0.45)',
+  textGhost:       'rgba(255,255,255,0.18)',
+
+  // Skia track / fill
+  trackBg:         'rgba(255,255,255,0.09)',
+  meterWidth:      8,
+  meterHeight:     150,
+  meterX:          20,
+
+  // CTA ring
+  ctaOuterSize:    80,
+  ctaOuterBorder:  2.5,
+  ctaInnerIdle:    50,
+  ctaInnerReady:   62,
+
+  // Status colors (mirror tokens for use inside Skia)
+  colorSuccess:    '#10B981',
+  colorWarning:    '#F59E0B',
+  colorDanger:     '#FF3B30',
+  colorAccent:     '#0EA5E9',
+
+  // Recording progress arc (60 s target walk-around)
+  progressTarget:  60,
+  progressArcRadius: 36,
+} as const;
