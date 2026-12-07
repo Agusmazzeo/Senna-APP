@@ -1,10 +1,12 @@
 export type RecordingStatus =
-  | 'idle'
-  | 'vehicle-detected'   // vehicle in frame, ready to record
+  | 'orientation-gate'   // phone in portrait -- gate screen shown
+  | 'idle'               // landscape, waiting for vehicle alignment
+  | 'calibrating'        // alignment lock in progress (1.5s countdown)
+  | 'countdown'          // 3-2-1 auto-countdown before recording
   | 'recording'          // actively recording
-  | 'paused'             // user paused
-  | 'stopping'           // writing to disk
-  | 'complete';          // saved successfully
+  | 'paused'
+  | 'stopping'
+  | 'complete';
 
 export interface GPSPoint {
   latitude: number;

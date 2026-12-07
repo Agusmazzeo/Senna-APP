@@ -17,6 +17,7 @@ interface RecordingState {
   latestSensorSample: SensorSample | null;
   savedRecordings: SavedRecording[];
   latestVideoPath: string | null;
+  countdownValue: number | null;
 
   setStatus: (status: RecordingStatus) => void;
   setRecordingStartedAt: (ts: number | null) => void;
@@ -27,6 +28,7 @@ interface RecordingState {
   setLatestVideoPath: (path: string | null) => void;
   setSavedRecordings: (recordings: SavedRecording[]) => void;
   deleteRecording: (id: string) => void;
+  setCountdownValue: (v: number | null) => void;
 }
 
 export const useRecordingStore = create<RecordingState>()(
@@ -39,6 +41,7 @@ export const useRecordingStore = create<RecordingState>()(
       latestSensorSample: null,
       savedRecordings: [],
       latestVideoPath: null,
+      countdownValue: null,
 
       setStatus: (status) => set({ status }),
       setRecordingStartedAt: (ts) => set({ recordingStartedAt: ts }),
@@ -54,6 +57,7 @@ export const useRecordingStore = create<RecordingState>()(
         set((state) => ({
           savedRecordings: state.savedRecordings.filter((r) => r.id !== id),
         })),
+      setCountdownValue: (v) => set({ countdownValue: v }),
     }),
     {
       name: 'recording-store',
