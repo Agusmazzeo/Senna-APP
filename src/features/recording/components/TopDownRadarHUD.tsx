@@ -19,6 +19,7 @@ const COLOR_START_BLUE = '#3B82F6';
 const COLOR_INACTIVE   = 'rgba(255,255,255,0.22)';
 
 function degToRad(d: number) {
+  'worklet';
   return (d * Math.PI) / 180;
 }
 
