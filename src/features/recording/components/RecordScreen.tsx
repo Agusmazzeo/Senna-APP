@@ -9,7 +9,13 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useSharedValue, useAnimatedProps } from 'react-native-reanimated';
+import Animated, {
+  useSharedValue,
+  useAnimatedProps,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { Camera } from 'react-native-vision-camera';
 import { router } from 'expo-router';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
@@ -25,10 +31,50 @@ import { CameraSettingsPanel } from './CameraSettingsPanel';
 import { VehicleOverlay } from '@features/vehicle-guides/components/VehicleOverlay';
 import { VEHICLE_GUIDES } from '@features/vehicle-guides/data/angles';
 import { useRecordingStore, useCameraStore } from '@store/index';
+import { CameraHUD } from '@shared/ui/tokens';
+import { RecordingGuidanceText } from './RecordingGuidanceText';
 
 const AnimatedCamera = Animated.createAnimatedComponent(Camera);
 
 const GUIDE = VEHICLE_GUIDES['driver-side']!;
+
+// ─── Inline icon helpers — View-based, no font dependency ───────────────────
+const closeBar: ViewStyle = {
+  position: 'absolute',
+  top: 7,
+  left: 0,
+  right: 0,
+  height: 2,
+  borderRadius: 1,
+  backgroundColor: 'rgba(255,255,255,0.90)',
+  transform: [{ rotate: '45deg' }],
+};
+
+function CloseIcon() {
+  return (
+    <View style={{ width: 16, height: 16 }}>
+      <View style={closeBar} />
+      <View style={[closeBar, { transform: [{ rotate: '-45deg' }] }]} />
+    </View>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <View style={{ width: 16, height: 12, justifyContent: 'space-between' }}>
+      {[0, 1, 2].map((i) => (
+        <View
+          key={i}
+          style={{
+            height: 1.5,
+            borderRadius: 1,
+            backgroundColor: 'rgba(255,255,255,0.90)',
+          }}
+        />
+      ))}
+    </View>
+  );
+}
 
 export function RecordScreen() {
   const cameraRef = useRef<Camera>(null);
@@ -173,6 +219,31 @@ export function RecordScreen() {
     };
   }, [isPortrait, deviceOrientation, width, height]);
 
+  // --- CTA animation ---
+  const ctaInnerScale = useSharedValue(CameraHUD.ctaInnerIdle / CameraHUD.ctaInnerReady);
+  const ctaInnerOpacity = useSharedValue(0.18);
+
+  useEffect(() => {
+    if (status === 'vehicle-detected') {
+      ctaInnerScale.value = withSpring(1, { damping: 14, stiffness: 160 });
+      ctaInnerOpacity.value = withTiming(1, { duration: 200 });
+    } else if (status === 'recording') {
+      ctaInnerScale.value = withSpring(0.82, { damping: 14, stiffness: 160 });
+      ctaInnerOpacity.value = withTiming(1, { duration: 150 });
+    } else {
+      ctaInnerScale.value = withSpring(
+        CameraHUD.ctaInnerIdle / CameraHUD.ctaInnerReady,
+        { damping: 14, stiffness: 160 },
+      );
+      ctaInnerOpacity.value = withTiming(0.18, { duration: 250 });
+    }
+  }, [status, ctaInnerScale, ctaInnerOpacity]);
+
+  const animatedInnerStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: ctaInnerScale.value }],
+    opacity: ctaInnerOpacity.value,
+  }));
+
   if (device == null) return null;
 
   const ctaEnabled = status === 'idle' || status === 'vehicle-detected' || status === 'recording';
@@ -215,12 +286,23 @@ export function RecordScreen() {
         />
       )}
 
+      {/* Guidance pill — only visible during idle/detected, hides once recording */}
+      {showGuide && (
+        <RecordingGuidanceText
+          status={status}
+          detectionConfidence={detectionConfidence}
+          lateralFitScoreJS={1.0}
+        />
+      )}
+
       {/* Shaking bar + recording ring */}
       <RecordingOverlay
         detectionBBox={detectionBBox}
         vibrationMagnitude={vibrationMagnitude}
         elapsedSeconds={elapsedSeconds}
         focusRing={focusRing}
+        bottomSafePad={bottomSafePad}
+        isPortrait={isPortrait}
       />
 
       {/* Portrait letterbox bars — black out above and below the 16:9 crop zone */}
@@ -235,47 +317,56 @@ export function RecordScreen() {
           CTA always at physical bottom, regardless of landscape/portrait */}
       <View style={controlsWrapperStyle}>
         {/* Camera settings panel — rotates with controls */}
-        <CameraSettingsPanel visible={settingsVisible} />
+        <CameraSettingsPanel
+          visible={settingsVisible}
+          bottomOffset={bottomSafePad + CameraHUD.ctaOuterSize + 24}
+        />
 
         {/* Top bar: back (left) + settings (right) */}
         <View style={[styles.topBar, { paddingTop: topSafePad + 8 }]}>
           <TouchableOpacity onPress={() => router.back()} style={styles.topButton}>
-            <Text style={styles.topButtonText}>✕</Text>
+            <CloseIcon />
           </TouchableOpacity>
           {status !== 'recording' && (
             <TouchableOpacity
               onPress={() => setSettingsVisible((v) => !v)}
               style={[styles.topButton, settingsVisible && styles.topButtonActive]}
             >
-              <Text style={styles.topButtonText}>⚙</Text>
+              <MenuIcon />
             </TouchableOpacity>
           )}
         </View>
 
         {/* CTA button — always at physical bottom of phone */}
         <View style={[styles.ctaArea, { bottom: bottomSafePad + 24 }]}>
+          {/* Outer ring */}
           <TouchableOpacity
             onPress={handleCTA}
             disabled={!ctaEnabled}
-            activeOpacity={0.75}
+            activeOpacity={0.8}
             style={[
-              styles.ctaButton,
-              status === 'idle' && styles.ctaIdle,
-              status === 'vehicle-detected' && styles.ctaReady,
-              status === 'recording' && styles.ctaRecording,
-              (status === 'stopping' || status === 'complete') && styles.ctaStopping,
+              styles.ctaOuter,
+              status === 'vehicle-detected' && styles.ctaOuterReady,
+              status === 'recording' && styles.ctaOuterRecording,
             ]}
           >
-            {status === 'recording' && <View style={styles.stopIcon} />}
+            {/* Inner disc */}
+            <Animated.View
+              style={[
+                styles.ctaInner,
+                status === 'recording' && styles.ctaInnerRecording,
+                animatedInnerStyle,
+              ]}
+            >
+              {/* Stop icon — white square inside the red disc */}
+              {status === 'recording' && <View style={styles.stopIcon} />}
+            </Animated.View>
           </TouchableOpacity>
         </View>
       </View>
     </View>
   );
 }
-
-const CTA_SIZE = 72;
-const CTA_IDLE_SIZE = 48;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
@@ -291,23 +382,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   topButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    width: CameraHUD.btnSize,
+    height: CameraHUD.btnSize,
+    borderRadius: CameraHUD.btnRadius,
+    backgroundColor: CameraHUD.btnBg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: CameraHUD.btnBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   topButtonActive: {
-    backgroundColor: 'rgba(14,165,233,0.4)',
-    borderColor: '#0EA5E9',
-  },
-  topButtonText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
+    backgroundColor: CameraHUD.btnBgActive,
+    borderColor: CameraHUD.btnBorderActive,
   },
 
   ctaArea: {
@@ -316,41 +402,45 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
   },
-  ctaButton: {
+
+  // CTA outer ring (always present — provides touch target)
+  ctaOuter: {
+    width: CameraHUD.ctaOuterSize,
+    height: CameraHUD.ctaOuterSize,
+    borderRadius: CameraHUD.ctaOuterSize / 2,
+    borderWidth: CameraHUD.ctaOuterBorder,
+    borderColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ctaIdle: {
-    width: CTA_IDLE_SIZE,
-    height: CTA_IDLE_SIZE,
-    borderRadius: CTA_IDLE_SIZE / 2,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.2)',
+  ctaOuterReady: {
+    borderColor: CameraHUD.colorSuccess,
   },
-  ctaReady: {
-    width: CTA_SIZE,
-    height: CTA_SIZE,
-    borderRadius: CTA_SIZE / 2,
+  ctaOuterRecording: {
+    borderColor: CameraHUD.colorDanger,
+  },
+
+  // CTA inner disc
+  ctaInner: {
+    width: CameraHUD.ctaInnerReady,
+    height: CameraHUD.ctaInnerReady,
+    borderRadius: CameraHUD.ctaInnerReady / 2,
     backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  ctaRecording: {
-    width: CTA_SIZE,
-    height: CTA_SIZE,
-    borderRadius: CTA_SIZE / 2,
-    backgroundColor: '#FF3B30',
+  ctaInnerRecording: {
+    backgroundColor: CameraHUD.colorDanger,
   },
-  ctaStopping: {
-    width: CTA_SIZE,
-    height: CTA_SIZE,
-    borderRadius: CTA_SIZE / 2,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-  },
+
+  // Stop icon inside recording disc
   stopIcon: {
-    width: 18,
-    height: 18,
+    width: 20,
+    height: 20,
+    borderRadius: 4,
     backgroundColor: '#FFFFFF',
-    borderRadius: 3,
   },
+
   letterboxBar: {
     position: 'absolute',
     left: 0,
