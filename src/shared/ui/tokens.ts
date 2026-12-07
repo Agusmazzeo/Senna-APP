@@ -346,4 +346,19 @@ export const CameraHUD = {
   // Recording progress arc (60 s target walk-around)
   progressTarget:  60,
   progressArcRadius: 36,
+
+  // Window spec glassmorphism (360 capture windows)
+  glassBgSpec:     'rgba(18,22,28,0.72)',
+  glassBorderSpec: 'rgba(255,255,255,0.14)',
+  alertBg:         'rgba(180,83,9,0.85)',
+  alertBorder:     '#F59E0B',
+  successBg:       'rgba(21,128,61,0.85)',
+  successBorder:   '#22C55E',
+
+  // 360 color palette
+  color360Green:    '#22C55E',
+  color360Amber:    '#F59E0B',
+  color360Red:      '#EF4444',
+  color360Blue:     '#3B82F6',
+  color360Inactive: 'rgba(255,255,255,0.22)',
 } as const;
