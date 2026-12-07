@@ -33,7 +33,7 @@ const LIST_CONFIGS_QUERY = `
         trim
         year
         description
-        features
+        features { label }
         powertrain {
           engineFuelType
           engineHp
@@ -81,7 +81,7 @@ export interface GqlVehicleConfig {
   trim: string;
   year: number;
   description: string | null;
-  features: string[];
+  features: { label: string }[];
   powertrain: Record<string, unknown> | null;
   body: Record<string, unknown> | null;
   chassis: Record<string, unknown> | null;
@@ -133,7 +133,7 @@ function mapToCatalogConfig(raw: GqlVehicleConfig): CatalogVehicleConfig {
     trim: raw.trim,
     year: raw.year,
     ...(raw.description != null && { description: raw.description }),
-    features: raw.features,
+    features: raw.features.map((f) => f.label),
     ...(raw.powertrain != null && { powertrain: raw.powertrain as PowertrainConfig }),
     ...(raw.body != null && { body: raw.body as BodyConfig }),
     ...(raw.chassis != null && { chassis: raw.chassis as ChassisConfig }),
