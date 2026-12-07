@@ -45,9 +45,6 @@ export default function MenuScreen() {
   const savedVehicles = useVehicleStore((s) => s.savedVehicles);
   const fetchFromApi = useVehicleStore((s) => s.fetchFromApi);
   const isFetching = useVehicleStore((s) => s.isFetching);
-  const devLogin = useAuthStore((s) => s.devLogin);
-  const token = useAuthStore((s) => s.token);
-
   useFocusEffect(
     useCallback(() => {
       fetchFromApi();
@@ -117,16 +114,7 @@ export default function MenuScreen() {
           <Text style={styles.settingsBtnSubtext}>Configure server endpoints</Text>
         </TouchableOpacity>
 
-        {__DEV__ && (
-          <TouchableOpacity
-            style={[styles.devBtn, { backgroundColor: token ? Colors.success : Colors.textMuted }]}
-            onPress={() => devLogin('dev@senna.local', 'devpass123').then(() => alert('Dev login OK')).catch(() => alert('Dev login FAILED — is the API running?'))}
-          >
-            <Text style={styles.devBtnText}>
-              {token ? 'Auth OK (dev)' : 'Dev Login'}
-            </Text>
-          </TouchableOpacity>
-        )}
+
       </View>
     </SafeAreaView>
   );
@@ -228,13 +216,6 @@ const styles = StyleSheet.create({
 
   version: { ...TextStyle.caption, color: Colors.border, textAlign: 'center', marginTop: Spacing.sm },
 
-  devBtn: {
-    margin: Spacing.xl,
-    padding: Spacing.base,
-    borderRadius: Radius.md,
-    alignItems: 'center' as const,
-  },
-  devBtnText: { ...TextStyle.bodySmall, color: Colors.white },
   settingsBtn: {
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.base,

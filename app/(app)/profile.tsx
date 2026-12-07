@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useVehicleStore } from '@store/index';
+import { useAuthStore } from '@store/index';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
 
 // PoC: mock user data — replace with real auth in Phase 3
@@ -14,6 +15,7 @@ const MOCK_USER = {
 
 export default function ProfileScreen() {
   const vehicleCount = useVehicleStore((s) => s.savedVehicles.length);
+  const clearToken = useAuthStore((s) => s.clearToken);
   const initials = MOCK_USER.name
     .split(' ')
     .map((w) => w[0])
@@ -84,13 +86,16 @@ export default function ProfileScreen() {
         {/* Sign out */}
         <TouchableOpacity
           style={styles.signOutBtn}
-          onPress={() => router.replace('/')}
+          onPress={() => {
+            clearToken();
+            router.replace('/');
+          }}
           activeOpacity={0.8}
         >
           <Text style={styles.signOutText}>Cerrar sesión</Text>
         </TouchableOpacity>
 
-        <Text style={styles.note}>PoC — autenticación omitida</Text>
+
       </ScrollView>
     </SafeAreaView>
   );
@@ -191,6 +196,4 @@ const styles = StyleSheet.create({
     ...Shadow.sm,
   },
   signOutText: { ...TextStyle.ctaLarge, color: Colors.white },
-
-  note: { ...TextStyle.caption, color: Colors.textMuted, textAlign: 'center', marginTop: Spacing.base },
 });
