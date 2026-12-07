@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback, useState, useMemo } from 'react';
+import React, { useRef, useEffect, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,8 +13,10 @@ import Animated, {
   useSharedValue,
   useAnimatedProps,
   useAnimatedStyle,
+  useAnimatedReaction,
   withSpring,
   withTiming,
+  runOnJS,
 } from 'react-native-reanimated';
 import { Camera } from 'react-native-vision-camera';
 import { router } from 'expo-router';
@@ -25,14 +27,21 @@ import { useVehicleDetection } from '../hooks/useVehicleDetection';
 import { useVideoRecorder } from '../hooks/useVideoRecorder';
 import { useTouchFocus } from '../hooks/useTouchFocus';
 import { usePinchZoom } from '../hooks/usePinchZoom';
-import { useDeviceOrientation } from '../hooks/useDeviceOrientation';
+import { useOrientationGate } from '../hooks/useOrientationGate';
+import { useRollAngle } from '../hooks/useRollAngle';
+import { useAlignmentLock } from '../hooks/useAlignmentLock';
+import { useWalkaroundTracker } from '../hooks/useWalkaroundTracker';
 import { RecordingOverlay } from './RecordingOverlay';
 import { CameraSettingsPanel } from './CameraSettingsPanel';
 import { VehicleOverlay } from '@features/vehicle-guides/components/VehicleOverlay';
 import { VEHICLE_GUIDES } from '@features/vehicle-guides/data/angles';
+import { OrientationGateOverlay } from './OrientationGateOverlay';
+import { CalibrationOverlay } from './CalibrationOverlay';
+import { CountdownRingOverlay } from './CountdownRingOverlay';
+import { TopDownRadarHUD } from './TopDownRadarHUD';
 import { useRecordingStore, useCameraStore } from '@store/index';
-import { CameraHUD } from '@shared/ui/tokens';
-import { RecordingGuidanceText } from './RecordingGuidanceText';
+import { CameraHUD, FontFamily } from '@shared/ui/tokens';
+import type { RecordingStatus } from '@features/recording';
 
 const AnimatedCamera = Animated.createAnimatedComponent(Camera);
 
@@ -76,6 +85,17 @@ function MenuIcon() {
   );
 }
 
+function getTopBarText(statusVal: RecordingStatus, progress: number, alertActive: boolean): string {
+  if (statusVal === 'idle') return 'Paso 1: Posicion inicial';
+  if (statusVal === 'calibrating') return 'Distancia ideal | Manten el telefono firme';
+  if (statusVal === 'countdown') return 'Distancia ideal | Manten el telefono firme';
+  if (statusVal === 'recording') {
+    if (alertActive) return 'Mas despacio! Estas caminando muy rapido';
+    return `Progreso: ${progress}%`;
+  }
+  return '';
+}
+
 export function RecordScreen() {
   const cameraRef = useRef<Camera>(null);
   const device = useCameraDevice();
@@ -98,6 +118,40 @@ export function RecordScreen() {
   const { startRecording, stopRecording } = useVideoRecorder(cameraRef);
   const { focusRing, handleFocusTap } = useTouchFocus(cameraRef);
   const { zoom, gesture: pinchGesture } = usePinchZoom(device, storeZoom, () => {});
+
+  // Orientation gate + roll angle sensor hooks
+  const { isLandscape, orientation: deviceOrientation } = useOrientationGate();
+  const rollDeg = useRollAngle();
+
+  // Alignment lock: drives idle -> calibrating -> countdown transitions
+  useAlignmentLock({ detectionBBox, rollDeg });
+
+  // Walkaround tracker: gyro-based progress SharedValues
+  const { maxAngleReachedSV, smoothedSpeedSV, captureAlertSV } = useWalkaroundTracker(status, rollDeg);
+
+  // Bridge SharedValues to React state for top bar text (throttled, not 60Hz)
+  const [progressPct, setProgressPct] = useState(0);
+  const [alertActive, setAlertActive] = useState(false);
+
+  useAnimatedReaction(
+    () => Math.round((maxAngleReachedSV.value / 360) * 100),
+    (pct) => { runOnJS(setProgressPct)(pct); },
+  );
+
+  useAnimatedReaction(
+    () => captureAlertSV.value,
+    (alert) => { runOnJS(setAlertActive)(alert); },
+  );
+
+  // Auto-stop at 360 degrees
+  useAnimatedReaction(
+    () => maxAngleReachedSV.value,
+    (angle, prev) => {
+      if (angle >= 360 && (prev == null || prev < 360)) {
+        runOnJS(stopRecording)();
+      }
+    },
+  );
 
   // Sync settings panel zoom → SharedValue (UI thread, no re-render)
   useEffect(() => {
@@ -153,13 +207,6 @@ export function RecordScreen() {
     };
   }, [status, elapsedSeconds]);
 
-  // Update detection status from frame processor confidence
-  useEffect(() => {
-    if (status === 'idle' || status === 'vehicle-detected') {
-      setStatus(detectionConfidence >= 0.55 ? 'vehicle-detected' : 'idle');
-    }
-  }, [detectionConfidence, status, setStatus]);
-
   // Navigate to preview when recording save is complete
   useEffect(() => {
     if (status === 'complete' && latestVideoPath != null) {
@@ -171,12 +218,6 @@ export function RecordScreen() {
     }
   }, [status, latestVideoPath, setStatus]);
 
-  const handleCTA = useCallback(() => {
-    if (status === 'idle' || status === 'vehicle-detected') startRecording();
-    else if (status === 'recording') void stopRecording();
-  }, [status, startRecording, stopRecording]);
-
-  const deviceOrientation = useDeviceOrientation();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -224,10 +265,7 @@ export function RecordScreen() {
   const ctaInnerOpacity = useSharedValue(0.18);
 
   useEffect(() => {
-    if (status === 'vehicle-detected') {
-      ctaInnerScale.value = withSpring(1, { damping: 14, stiffness: 160 });
-      ctaInnerOpacity.value = withTiming(1, { duration: 200 });
-    } else if (status === 'recording') {
+    if (status === 'recording') {
       ctaInnerScale.value = withSpring(0.82, { damping: 14, stiffness: 160 });
       ctaInnerOpacity.value = withTiming(1, { duration: 150 });
     } else {
@@ -246,10 +284,8 @@ export function RecordScreen() {
 
   if (device == null) return null;
 
-  const ctaEnabled = status === 'idle' || status === 'vehicle-detected' || status === 'recording';
-
-  // Guide is only visible before recording starts — disappears during walk-around
-  const showGuide = status === 'idle' || status === 'vehicle-detected';
+  // Guide silhouette visible during pre-recording calibration states
+  const showGuide = status === 'idle' || status === 'calibrating' || status === 'countdown';
 
   return (
     <View style={styles.container}>
@@ -276,7 +312,7 @@ export function RecordScreen() {
         </View>
       </GestureDetector>
 
-      {/* Vehicle guide silhouette — hidden once recording begins */}
+      {/* Vehicle ghost silhouette — only during calibration states */}
       {showGuide && (
         <VehicleOverlay
           guide={GUIDE}
@@ -286,16 +322,21 @@ export function RecordScreen() {
         />
       )}
 
-      {/* Guidance pill — only visible during idle/detected, hides once recording */}
+      {/* L-brackets + guidance pill + horizon — calibration states */}
       {showGuide && (
-        <RecordingGuidanceText
+        <CalibrationOverlay
           status={status}
-          detectionConfidence={detectionConfidence}
-          lateralFitScoreJS={1.0}
+          rollDeg={rollDeg}
+          detectionBBox={detectionBBox}
         />
       )}
 
-      {/* Shaking bar + recording ring */}
+      {/* Countdown ring — countdown state only */}
+      {status === 'countdown' && (
+        <CountdownRingOverlay onComplete={() => { startRecording(); }} />
+      )}
+
+      {/* Shaking bar + recording ring + timer + speed badge */}
       <RecordingOverlay
         detectionBBox={detectionBBox}
         vibrationMagnitude={vibrationMagnitude}
@@ -303,6 +344,8 @@ export function RecordScreen() {
         focusRing={focusRing}
         bottomSafePad={bottomSafePad}
         isPortrait={isPortrait}
+        captureAlertSV={captureAlertSV}
+        smoothedSpeedSV={smoothedSpeedSV}
       />
 
       {/* Portrait letterbox bars — black out above and below the 16:9 crop zone */}
@@ -322,11 +365,14 @@ export function RecordScreen() {
           bottomOffset={bottomSafePad + CameraHUD.ctaOuterSize + 24}
         />
 
-        {/* Top bar: back (left) + settings (right) */}
+        {/* Top bar: back (left) + status text (center) + settings (right) */}
         <View style={[styles.topBar, { paddingTop: topSafePad + 8 }]}>
           <TouchableOpacity onPress={() => router.back()} style={styles.topButton}>
             <CloseIcon />
           </TouchableOpacity>
+          <Text style={styles.topBarText}>
+            {getTopBarText(status, progressPct, alertActive)}
+          </Text>
           {status !== 'recording' && (
             <TouchableOpacity
               onPress={() => setSettingsVisible((v) => !v)}
@@ -337,33 +383,43 @@ export function RecordScreen() {
           )}
         </View>
 
-        {/* CTA button — always at physical bottom of phone */}
-        <View style={[styles.ctaArea, { bottom: bottomSafePad + 24 }]}>
-          {/* Outer ring */}
-          <TouchableOpacity
-            onPress={handleCTA}
-            disabled={!ctaEnabled}
-            activeOpacity={0.8}
-            style={[
-              styles.ctaOuter,
-              status === 'vehicle-detected' && styles.ctaOuterReady,
-              status === 'recording' && styles.ctaOuterRecording,
-            ]}
-          >
-            {/* Inner disc */}
-            <Animated.View
+        {/* Bottom-left: radar HUD */}
+        <View style={[styles.radarPosition, { bottom: bottomSafePad + 24 }]}>
+          <TopDownRadarHUD status={status} maxAngleReachedSV={maxAngleReachedSV} />
+        </View>
+
+        {/* Bottom-right: CTA (disabled during idle/calibrating, hidden during countdown) */}
+        {status !== 'countdown' && (
+          <View style={[styles.ctaArea, { bottom: bottomSafePad + 24 }]}>
+            {/* Outer ring */}
+            <TouchableOpacity
+              onPress={status === 'recording' ? () => void stopRecording() : undefined}
+              disabled={status === 'idle' || status === 'calibrating'}
+              activeOpacity={0.8}
               style={[
-                styles.ctaInner,
-                status === 'recording' && styles.ctaInnerRecording,
-                animatedInnerStyle,
+                styles.ctaOuter,
+                status === 'recording' && styles.ctaOuterRecording,
+                (status === 'idle' || status === 'calibrating') && styles.ctaOuterDisabled,
               ]}
             >
-              {/* Stop icon — white square inside the red disc */}
-              {status === 'recording' && <View style={styles.stopIcon} />}
-            </Animated.View>
-          </TouchableOpacity>
-        </View>
+              {/* Inner disc */}
+              <Animated.View
+                style={[
+                  styles.ctaInner,
+                  status === 'recording' && styles.ctaInnerRecording,
+                  animatedInnerStyle,
+                ]}
+              >
+                {/* Stop icon — white square inside the red disc */}
+                {status === 'recording' && <View style={styles.stopIcon} />}
+              </Animated.View>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
+
+      {/* Orientation gate overlay — renders over everything */}
+      <OrientationGateOverlay visible={status === 'orientation-gate'} />
     </View>
   );
 }
@@ -380,6 +436,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  topBarText: {
+    flex: 1,
+    color: 'rgba(255,255,255,0.90)',
+    fontFamily: FontFamily.sansSemiBold,
+    fontSize: 14,
+    textAlign: 'center',
+    marginHorizontal: 8,
   },
   topButton: {
     width: CameraHUD.btnSize,
@@ -402,6 +466,10 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
   },
+  radarPosition: {
+    position: 'absolute',
+    left: 24,
+  },
 
   // CTA outer ring (always present — provides touch target)
   ctaOuter: {
@@ -418,6 +486,9 @@ const styles = StyleSheet.create({
   },
   ctaOuterRecording: {
     borderColor: CameraHUD.colorDanger,
+  },
+  ctaOuterDisabled: {
+    opacity: 0.35,
   },
 
   // CTA inner disc
