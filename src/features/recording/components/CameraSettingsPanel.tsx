@@ -3,19 +3,19 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Switch,
   StyleSheet,
 } from 'react-native';
-import { Colors, Spacing, Radius, FontFamily } from '@shared/ui/tokens';
+import { Colors, Spacing, Radius, FontFamily, CameraHUD } from '@shared/ui/tokens';
 import { useCameraStore } from '@store/index';
 import { useCameraDevices } from 'react-native-vision-camera';
 import type { StabilizationMode } from '@store/cameraStore';
 
 interface Props {
   visible: boolean;
+  bottomOffset: number;   // pixels from physical bottom (CTA area bottom + gap)
 }
 
-export function CameraSettingsPanel({ visible }: Props) {
+export function CameraSettingsPanel({ visible, bottomOffset }: Props) {
   const zoom = useCameraStore((s) => s.zoom);
   const setZoom = useCameraStore((s) => s.setZoom);
   const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
@@ -36,8 +36,10 @@ export function CameraSettingsPanel({ visible }: Props) {
 
   if (!visible) return null;
 
+  const panelBottom = bottomOffset + 24;  // 24 gap above CTA
+
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, { bottom: panelBottom }]}>
       {/* Exposure */}
       <View style={styles.row}>
         <Text style={styles.label}>EV</Text>
@@ -104,12 +106,22 @@ export function CameraSettingsPanel({ visible }: Props) {
       {/* HDR */}
       <View style={styles.row}>
         <Text style={styles.label}>HDR</Text>
-        <Switch
-          value={isHDREnabled}
-          onValueChange={setHDR}
-          trackColor={{ true: Colors.accent, false: 'rgba(255,255,255,0.2)' }}
-          thumbColor={Colors.white}
-        />
+        <View style={styles.controls}>
+          {(['on', 'off'] as const).map((val) => {
+            const active = val === 'on' ? isHDREnabled : !isHDREnabled;
+            return (
+              <TouchableOpacity
+                key={val}
+                style={[styles.segBtn, active && styles.segBtnActive]}
+                onPress={() => setHDR(val === 'on')}
+              >
+                <Text style={[styles.segBtnText, active && styles.segBtnTextActive]}>
+                  {val.toUpperCase()}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       {/* Lens — only when ultraWide camera present */}
@@ -145,9 +157,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: Spacing.base,
     right: Spacing.base,
-    bottom: 130,
-    backgroundColor: 'rgba(0,0,0,0.80)',
+    backgroundColor: CameraHUD.glassBg,
     borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.base,
     zIndex: 25,
@@ -156,12 +169,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255,255,255,0.08)',
   },
   label: {
-    color: 'rgba(255,255,255,0.6)',
+    color: CameraHUD.textDimmed,
     fontFamily: FontFamily.monoMedium,
     fontSize: 11,
     letterSpacing: 1.5,
@@ -193,16 +206,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   segBtn: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radius.xs,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
     backgroundColor: 'rgba(255,255,255,0.08)',
+    minWidth: 36,
+    alignItems: 'center',
   },
   segBtnActive: {
     backgroundColor: Colors.accent,
   },
   segBtnText: {
-    color: 'rgba(255,255,255,0.6)',
+    color: CameraHUD.textDimmed,
     fontFamily: FontFamily.monoMedium,
     fontSize: 11,
     letterSpacing: 1,
