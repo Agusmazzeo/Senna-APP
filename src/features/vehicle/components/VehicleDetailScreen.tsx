@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVehicleStore } from '@store/index';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
+import { LicensePlate } from './LicensePlate';
 import { getVehicle } from '../services/vehicleApiService';
 import { mapApiCatalogConfig } from '../types';
 import type { CatalogVehicleConfig } from '../types';
@@ -148,7 +149,11 @@ export function VehicleDetailScreen() {
         {/* Hero */}
         <View style={styles.hero}>
           <Text style={styles.heroTitle}>{title}</Text>
-          <Text style={styles.heroPlate}>{vehicle.licensePlate}</Text>
+          {vehicle.licensePlate ? (
+            <View style={styles.heroPlatePreview}>
+              <LicensePlate plate={vehicle.licensePlate} compact />
+            </View>
+          ) : null}
           <View style={styles.heroBadgeRow}>
             <View style={styles.badge}>
               <Text style={styles.badgeText}>
@@ -158,14 +163,6 @@ export function VehicleDetailScreen() {
             <Text style={styles.registeredAt}>Registrado el {registeredAt}</Text>
           </View>
         </View>
-
-        {/* Identification */}
-        <Section title="IDENTIFICACIÓN">
-          <FieldRow label="Patente" value={vehicle.licensePlate} />
-          <FieldRow label="Cédula" value={vehicle.cedula} />
-          <FieldRow label="Chasis" value={vehicle.chassisNumber} />
-          <FieldRow label="Motor" value={vehicle.engineNumber} />
-        </Section>
 
         {/* Vehicle basics */}
         <Section title="VEHÍCULO">
@@ -249,7 +246,7 @@ const styles = StyleSheet.create({
 
   hero: { marginBottom: Spacing.xl },
   heroTitle: { ...TextStyle.heading1, color: Colors.textPrimary },
-  heroPlate: { ...TextStyle.monoLarge, color: Colors.textSecondary, marginTop: Spacing.xs },
+  heroPlatePreview: { marginTop: Spacing.base },
   heroBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',

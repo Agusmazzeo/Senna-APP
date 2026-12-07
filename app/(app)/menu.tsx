@@ -8,21 +8,18 @@ import { useVehicleStore } from '@store/index';
 import { useAuthStore } from '@store/index';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
 import type { SavedVehicle } from '@features/vehicle/types';
+import { LicensePlate } from '@features/vehicle/components/LicensePlate';
 
 function VehicleCard({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () => void }) {
   const title = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ');
-  const badge = vehicle.entryMethod === 'card_scan' ? 'Cédula' : 'Manual';
   return (
     <TouchableOpacity style={styles.vehicleCard} onPress={onPress} activeOpacity={0.7}>
       <View style={styles.vehicleCardBody}>
-        <Text style={styles.vehicleTitle}>{title || 'Vehículo sin nombre'}</Text>
-        <Text style={styles.vehiclePlate}>{vehicle.licensePlate}</Text>
+        <Text style={styles.vehicleTitle} numberOfLines={1}>{title || 'Vehículo sin nombre'}</Text>
         {vehicle.color ? <Text style={styles.vehicleDetail}>{vehicle.color}</Text> : null}
       </View>
       <View style={styles.vehicleRight}>
-        <View style={styles.vehicleBadge}>
-          <Text style={styles.vehicleBadgeText}>{badge}</Text>
-        </View>
+        {vehicle.licensePlate ? <LicensePlate plate={vehicle.licensePlate} mini /> : null}
         <Text style={styles.vehicleChevron}>›</Text>
       </View>
     </TouchableOpacity>
@@ -191,16 +188,8 @@ const styles = StyleSheet.create({
   },
   vehicleCardBody: { flex: 1 },
   vehicleTitle: { ...TextStyle.cardTitle, color: Colors.textPrimary },
-  vehiclePlate: { ...TextStyle.mono, color: Colors.textSecondary, marginTop: Spacing.xs },
   vehicleDetail: { ...TextStyle.bodySmall, color: Colors.textMuted, marginTop: 2 },
-  vehicleRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  vehicleBadge: {
-    backgroundColor: Colors.accentLight,
-    borderRadius: Radius.full,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  vehicleBadgeText: { ...TextStyle.bodySmall, color: Colors.accent },
+  vehicleRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginLeft: Spacing.sm },
   vehicleChevron: { fontSize: 22, color: Colors.textMuted },
 
   emptyContainer: {

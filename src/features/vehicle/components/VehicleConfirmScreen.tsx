@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useVehicleStore, useCaptureSessionStore } from '@store/index';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
+import { LicensePlate } from './LicensePlate';
 import type { VehicleDraft, VehicleFormData, SavedVehicle } from '../types';
 import { createVehicle } from '../services/vehicleApiService';
 import { toSavedVehicle } from '../types';
@@ -166,7 +167,13 @@ export function VehicleConfirmScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>IDENTIFICACIÓN</Text>
-          <FieldRow label="Patente" value={display.licensePlate} isEditing={isEditing} onChangeText={(v) => set('licensePlate', v)} />
+          {!isEditing && display.licensePlate ? (
+            <View style={styles.platePreview}>
+              <LicensePlate plate={display.licensePlate} compact />
+            </View>
+          ) : (
+            <FieldRow label="Patente" value={display.licensePlate} isEditing={isEditing} onChangeText={(v) => set('licensePlate', v)} />
+          )}
           <FieldRow label="Cédula" value={display.cedula} isEditing={isEditing} onChangeText={(v) => set('cedula', v)} />
           <FieldRow label="Chasis" value={display.chassisNumber} isEditing={isEditing} onChangeText={(v) => set('chassisNumber', v)} />
           <FieldRow label="Motor" value={display.engineNumber} isEditing={isEditing} onChangeText={(v) => set('engineNumber', v)} />
@@ -280,6 +287,10 @@ const styles = StyleSheet.create({
   },
   errorText: { ...TextStyle.body, color: Colors.dangerText },
 
+  platePreview: {
+    alignItems: 'center',
+    paddingVertical: Spacing.base,
+  },
   successContainer: { justifyContent: 'center', alignItems: 'center', gap: Spacing.base },
   successIcon: { fontSize: 72, color: Colors.success },
   successTitle: { ...TextStyle.heading1, color: Colors.textPrimary },

@@ -11,6 +11,8 @@ import { useVehicleCatalog } from '../hooks/useVehicleCatalog';
 import { PickerModal } from './PickerModal';
 import { COLORS, COLOR_HEX_MAP, fetchVehicleConfiguration } from '../services/catalogService';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
+import { isValidPlate, normalizePlateInput, isValidPlatePrefix } from '../utils/plateUtils';
+import { LicensePlate } from './LicensePlate';
 
 function ColorDot({ colorName }: { colorName: string | number }) {
   const hex = COLOR_HEX_MAP[String(colorName)];
@@ -32,13 +34,17 @@ export function ManualEntryScreen() {
   const [color, setColor] = useState<string | undefined>();
   const [licensePlate, setLicensePlate] = useState('');
   const [odometer, setOdometer] = useState('');
+  const [plateError, setPlateError] = useState<string | null>(null);
+  const [plateFocused, setPlateFocused] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
   const latestTrimRef = useRef<string | null>(null);
+  const plateInputRef = useRef<TextInput>(null);
 
   const { years, makes, models, trims } = useVehicleCatalog(year, make, model);
 
   const canContinue =
-    year != null && make != null && model != null && licensePlate.trim().length > 0;
+    year != null && make != null && model != null &&
+    licensePlate.trim().length > 0 && isValidPlate(licensePlate);
 
   function handleYearSelect(y: number) {
     setYear(y);
@@ -169,15 +175,44 @@ export function ManualEntryScreen() {
 
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>PATENTE *</Text>
+            {/* blur() + rAF(focus()) forces a proper focus cycle on Android — prevents
+                the case where the keyboard was dismissed but the input is still "focused",
+                which makes a plain focus() call a no-op. */}
+            <TouchableOpacity
+              onPress={() => {
+                plateInputRef.current?.blur();
+                requestAnimationFrame(() => plateInputRef.current?.focus());
+              }}
+              activeOpacity={0.9}
+              style={[styles.plateWrap, plateFocused && styles.plateWrapFocused]}
+            >
+              <LicensePlate plate={licensePlate} compact />
+            </TouchableOpacity>
+            {/* height:1 in flow (not absolute) so Android can locate it for keyboard scroll */}
             <TextInput
-              style={styles.input}
+              ref={plateInputRef}
+              style={styles.hiddenPlateInput}
               value={licensePlate}
-              onChangeText={setLicensePlate}
-              placeholder="Ej: AF619NL"
-              placeholderTextColor={Colors.textMuted}
+              onChangeText={(text) => {
+                const normalized = normalizePlateInput(text);
+                if (!isValidPlatePrefix(normalized)) return;
+                setLicensePlate(normalized);
+                setPlateError(null);
+              }}
+              onFocus={() => setPlateFocused(true)}
+              onBlur={() => {
+                setPlateFocused(false);
+                if (licensePlate.length > 0 && !isValidPlate(licensePlate)) {
+                  setPlateError('Formato inválido. Usá AAA 123 (vieja) o AA 123 BB (Mercosur)');
+                }
+              }}
               autoCapitalize="characters"
-              maxLength={10}
+              autoCorrect={false}
+              caretHidden
             />
+            {plateError != null && (
+              <Text style={styles.fieldError}>{plateError}</Text>
+            )}
           </View>
 
           <View style={styles.field}>
@@ -254,4 +289,25 @@ const styles = StyleSheet.create({
   },
   ctaDisabled: { backgroundColor: Colors.border },
   ctaText: { ...TextStyle.ctaLarge, color: Colors.white },
+  plateWrap: {
+    alignItems: 'center',
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    marginTop: Spacing.xs,
+  },
+  plateWrapFocused: {
+    borderColor: Colors.accent,
+  },
+  hiddenPlateInput: {
+    height: 1,
+    color: 'transparent',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+  },
+  fieldError: {
+    ...TextStyle.bodySmall,
+    color: Colors.danger,
+    marginTop: Spacing.xs,
+  },
 });
