@@ -1,20 +1,24 @@
-import React from 'react';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, useWindowDimensions, View, Text } from 'react-native';
 import {
   Canvas,
   Rect,
   Circle,
   RoundedRect,
   Group,
+  Path,
+  Skia,
 } from '@shopify/react-native-skia';
 import {
   useDerivedValue,
   useSharedValue,
   useAnimatedReaction,
   withTiming,
+  runOnJS,
   type SharedValue,
 } from 'react-native-reanimated';
 import { useRecordingStore } from '@store/index';
+import { CameraHUD, FontFamily } from '@shared/ui/tokens';
 import type { FocusRingState } from '../hooks/useTouchFocus';
 
 interface RecordingOverlayProps {
@@ -26,26 +30,48 @@ interface RecordingOverlayProps {
   elapsedSeconds: SharedValue<number>;
   /** Touch-to-focus ring state */
   focusRing: FocusRingState;
+  /** Pixels from physical bottom edge — drives arc center position */
+  bottomSafePad: number;
+  /** True when device is in portrait orientation */
+  isPortrait: boolean;
 }
 
 const SHAKING_WARN_THRESHOLD = 1.5; // m/s² above gravity
 const SHAKING_ALERT_THRESHOLD = 3.0;
 const DETECTION_CONFIDENCE_THRESHOLD = 0.55;
 
-// Vertical stability meter dimensions
-const METER_W = 5;
-const METER_H = 150;
-const METER_X = 22;
+// Vertical stability meter dimensions — sourced from CameraHUD tokens
+const METER_W = CameraHUD.meterWidth;   // 8
+const METER_H = CameraHUD.meterHeight;  // 150
+const METER_X = CameraHUD.meterX;       // 20
 
+// Derives a formatted MM:SS string from the elapsedSeconds SharedValue.
+// Returns a React state string — updated via useAnimatedReaction on JS thread.
+function useTimerText(elapsedSeconds: SharedValue<number>): string {
+  const [text, setText] = useState('00:00');
+  useAnimatedReaction(
+    () => Math.floor(elapsedSeconds.value),
+    (secs) => {
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      const formatted = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      runOnJS(setText)(formatted);
+    },
+  );
+  return text;
+}
 
 export function RecordingOverlay({
   detectionBBox,
   vibrationMagnitude,
   elapsedSeconds,
   focusRing,
+  bottomSafePad,
+  isPortrait,
 }: RecordingOverlayProps) {
   const { width, height } = useWindowDimensions();
   const status = useRecordingStore((s) => s.status);
+  const timerText = useTimerText(elapsedSeconds);
 
   // --- Bounding box derived values ---
   const bboxLeft = useDerivedValue(() => detectionBBox.value[0] * width);
@@ -105,110 +131,188 @@ export function RecordingOverlay({
   const focusBoxLeft = useDerivedValue(() => focusRing.focusX.value - 30);
   const focusBoxTop = useDerivedValue(() => focusRing.focusY.value - 30);
 
+  // --- Walk-around progress arc — sweeps clockwise around CTA button ---
+  const ctaCY = isPortrait
+    ? height - bottomSafePad - 24 - CameraHUD.ctaOuterSize / 2
+    : height / 2;
+  const ctaCX = width / 2;
+  const arcR = CameraHUD.ctaOuterSize / 2 + 6; // just outside the outer ring
+
+  const arcPath = useDerivedValue(() => {
+    const secs = elapsedSeconds.value;
+    const pct = Math.min(secs / CameraHUD.progressTarget, 1);
+    const sweepDeg = pct * 360;
+    const builder = Skia.PathBuilder.Make();
+    builder.addArc(
+      { x: ctaCX - arcR, y: ctaCY - arcR, width: arcR * 2, height: arcR * 2 },
+      -90,
+      sweepDeg,
+    );
+    return builder.build();
+  });
+
+  const arcColor = useDerivedValue(() => {
+    const secs = elapsedSeconds.value;
+    return secs >= CameraHUD.progressTarget
+      ? CameraHUD.colorSuccess
+      : CameraHUD.colorAccent;
+  });
+
   return (
-    <Canvas style={[StyleSheet.absoluteFill, styles.canvas]} pointerEvents="none">
-      {/* Vehicle detection bounding box — hidden when confidence ≤ 0.1 via Group opacity */}
-      <Group opacity={bboxOpacity}>
-        <Rect
-          x={bboxLeft}
-          y={bboxTop}
-          width={bboxW}
-          height={bboxH}
-          color={bboxColor}
-          style="stroke"
-          strokeWidth={2}
-        />
-      </Group>
+    <>
+      <Canvas style={[StyleSheet.absoluteFill, styles.canvas]} pointerEvents="none">
+        {/* Vehicle detection bounding box — hidden when confidence ≤ 0.1 via Group opacity */}
+        <Group opacity={bboxOpacity}>
+          <Rect
+            x={bboxLeft}
+            y={bboxTop}
+            width={bboxW}
+            height={bboxH}
+            color={bboxColor}
+            style="stroke"
+            strokeWidth={2}
+          />
+        </Group>
 
-      {/* Stability meter — vertical track background */}
-      <RoundedRect
-        x={METER_X}
-        y={meterTop}
-        width={METER_W}
-        height={METER_H}
-        r={METER_W / 2}
-        color="rgba(255,255,255,0.08)"
-      />
-
-      {/* Zone threshold dots on the right of the track */}
-      {/* WARN threshold (50% of bar from bottom) */}
-      <Circle
-        cx={METER_X + METER_W + 5}
-        cy={meterTop + METER_H * 0.5}
-        r={2}
-        color="rgba(255,179,64,0.6)"
-      />
-      {/* ALERT threshold (top of bar) */}
-      <Circle
-        cx={METER_X + METER_W + 5}
-        cy={meterTop + METER_H * 0.15}
-        r={2}
-        color="rgba(255,59,48,0.6)"
-      />
-
-      {/* Animated fill — grows from bottom */}
-      <RoundedRect
-        x={METER_X}
-        y={shakingFillY}
-        width={METER_W}
-        height={shakingFillH}
-        r={METER_W / 2}
-        color={shakingColor}
-      />
-
-      {/* Floating indicator dot at top of fill */}
-      <Circle
-        cx={METER_X + METER_W / 2}
-        cy={shakingFillY}
-        r={METER_W / 2 + 2}
-        color={shakingColor}
-      />
-
-      {/* Recording status ring — only rendered when status === 'recording' */}
-      {ringVisible && (
-        <Circle
-          cx={width - 40}
-          cy={48}
-          r={ringRadius}
-          color="rgba(255,59,48,0.9)"
-          style="stroke"
-          strokeWidth={3}
-        />
-      )}
-
-      {/* Filled red dot inside ring when recording */}
-      {ringVisible && (
-        <Circle
-          cx={width - 40}
-          cy={48}
-          r={8}
-          color="#ff3b30"
-        />
-      )}
-
-      {/* Touch-to-focus ring — fades in on tap, decays over 1.5s */}
-      <Group opacity={focusRing.focusRingOpacity}>
+        {/* Stability meter — vertical track background */}
         <RoundedRect
-          x={focusBoxLeft}
-          y={focusBoxTop}
-          width={60}
-          height={60}
-          r={4}
-          color="#ffffff"
-          style="stroke"
-          strokeWidth={1.5}
+          x={METER_X}
+          y={meterTop}
+          width={METER_W}
+          height={METER_H}
+          r={METER_W / 2}
+          color="rgba(255,255,255,0.08)"
         />
+
+        {/* Zone threshold dots on the right of the track */}
+        {/* WARN threshold (50% of bar from bottom) */}
         <Circle
-          cx={focusRing.focusX}
-          cy={focusRing.focusY}
-          r={3}
-          color="#ffffff"
+          cx={METER_X + METER_W + 6}
+          cy={meterTop + METER_H * 0.5}
+          r={2}
+          color="rgba(255,179,64,0.6)"
         />
-      </Group>
-    </Canvas>
+        {/* ALERT threshold (top of bar) */}
+        <Circle
+          cx={METER_X + METER_W + 6}
+          cy={meterTop + METER_H * 0.15}
+          r={2}
+          color="rgba(255,59,48,0.6)"
+        />
+
+        {/* Animated fill — grows from bottom */}
+        <RoundedRect
+          x={METER_X}
+          y={shakingFillY}
+          width={METER_W}
+          height={shakingFillH}
+          r={METER_W / 2}
+          color={shakingColor}
+        />
+
+        {/* Floating indicator dot at top of fill */}
+        <Circle
+          cx={METER_X + METER_W / 2}
+          cy={shakingFillY}
+          r={METER_W / 2 + 2}
+          color={shakingColor}
+        />
+
+        {/* Recording status ring — only rendered when status === 'recording' */}
+        {ringVisible && (
+          <Circle
+            cx={width - 40}
+            cy={48}
+            r={ringRadius}
+            color="rgba(255,59,48,0.9)"
+            style="stroke"
+            strokeWidth={3}
+          />
+        )}
+
+        {/* Filled red dot inside ring when recording */}
+        {ringVisible && (
+          <Circle
+            cx={width - 40}
+            cy={48}
+            r={8}
+            color="#ff3b30"
+          />
+        )}
+
+        {/* Walk-around progress arc around CTA — visible while recording */}
+        {ringVisible && (
+          <Path
+            path={arcPath}
+            color={arcColor}
+            style="stroke"
+            strokeWidth={2.5}
+            strokeCap="round"
+          />
+        )}
+
+        {/* Touch-to-focus ring — fades in on tap, decays over 1.5s */}
+        <Group opacity={focusRing.focusRingOpacity}>
+          <RoundedRect
+            x={focusBoxLeft}
+            y={focusBoxTop}
+            width={60}
+            height={60}
+            r={4}
+            color="#ffffff"
+            style="stroke"
+            strokeWidth={1.5}
+          />
+          <Circle
+            cx={focusRing.focusX}
+            cy={focusRing.focusY}
+            r={3}
+            color="#ffffff"
+          />
+        </Group>
+      </Canvas>
+
+      {/* Recording timer — React Native Text outside Canvas for reliable font rendering */}
+      {ringVisible && (
+        <View style={styles.timerContainer} pointerEvents="none">
+          <Text style={styles.timerText}>{timerText}</Text>
+        </View>
+      )}
+
+      {/* Stability label — above the meter */}
+      <View
+        style={[styles.stabLabelContainer, { top: height / 2 - METER_H / 2 - 20 }]}
+        pointerEvents="none"
+      >
+        <Text style={styles.stabLabel}>STAB</Text>
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   canvas: { zIndex: 20 },
+  timerContainer: {
+    position: 'absolute',
+    right: 76,     // 40 (ring cx from right) + 28 (ring radius) + 8 (gap)
+    top: 36,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+  },
+  timerText: {
+    color: 'rgba(255,255,255,0.90)',
+    fontFamily: FontFamily.monoMedium,
+    fontSize: 14,
+    letterSpacing: 1,
+  },
+  stabLabelContainer: {
+    position: 'absolute',
+    left: METER_X - 2,
+  },
+  stabLabel: {
+    color: 'rgba(255,255,255,0.35)',
+    fontFamily: FontFamily.monoMedium,
+    fontSize: 9,
+    letterSpacing: 1.5,
+  },
 });
