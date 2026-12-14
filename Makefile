@@ -13,7 +13,7 @@ export PATH := $(HOME)/.nvm/versions/node/v22.15.0/bin:$(ANDROID_HOME)/platform-
 # excludes camera HAL noise (CamX, ChiX, Unihal, CameraService, IQMod).
 JS_ERRORS := ReactNativeJS|Worklets|TypeError|ReferenceError|Cannot read|OutOfMemoryError|FATAL|AndroidRuntime|LOG
 
-.PHONY: run run-debug dev watch build logs reload restart \
+.PHONY: run run-debug dev watch build build-dev logs reload restart \
         eas-login eas-setup eas-build-dev eas-build-preview eas-build-prod \
         eas-update eas-submit-android eas-open
 
@@ -52,6 +52,10 @@ watch:
 # Full native rebuild + install debug (run once after adding native deps)
 build:
 	$(NODE) $(NPX) expo run:android --device $(DEVICE)
+
+# Development build — remote dev server URLs baked in, no Metro needed
+build-dev:
+	APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
 
 # Release build — bundles JS into APK, no Metro needed, phone can be disconnected
 build-release:
