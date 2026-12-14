@@ -1,127 +1,96 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator,
+  View, Text, TouchableOpacity, StyleSheet, ScrollView,
+  FlatList,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useVehicleStore } from '@store/index';
-import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
-import { LicensePlate } from './LicensePlate';
+import { useVehicleStore, useCaptureSessionStore } from '@store/index';
+import {
+  Colors, TextStyle, Spacing, Radius, Shadow, FontFamily,
+} from '@shared/ui';
+import { ProgressRing } from '@shared/ui';
 import { getVehicle } from '../services/vehicleApiService';
-import { mapApiCatalogConfig } from '../types';
-import type { CatalogVehicleConfig } from '../types';
+import type { ApiVehicle } from '../types';
+import { LicensePlate } from './LicensePlate';
 
-function FieldRow({ label, value }: { label: string; value?: string | number | undefined }) {
-  if (value == null || value === '') return null;
+const TOTAL_SHOTS = 18;
+
+// ── Status pill ──────────────────────────────────────────────────────────────
+
+type PillVariant = 'pending' | 'inProgress' | 'completed';
+
+function getStatusVariant(
+  apiStatus: string | undefined,
+  capturedCount: number,
+): PillVariant {
+  if (!apiStatus) {
+    if (capturedCount >= TOTAL_SHOTS) return 'completed';
+    if (capturedCount > 0) return 'inProgress';
+    return 'pending';
+  }
+  if (apiStatus === 'completed' || apiStatus === 'published') return 'completed';
+  if (apiStatus === 'in_progress' || apiStatus === 'processing') return 'inProgress';
+  return 'pending';
+}
+
+const PILL_CONFIG: Record<PillVariant, { label: string; color: string; bg: string; border: string }> = {
+  pending:    { label: 'Pendiente',    color: Colors.textSecondary, bg: 'rgba(112,112,112,0.12)', border: 'rgba(112,112,112,0.25)' },
+  inProgress: { label: 'En progreso',  color: Colors.warning,       bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.30)' },
+  completed:  { label: 'Completado',   color: Colors.success,       bg: 'rgba(16,185,129,0.15)', border: 'rgba(16,185,129,0.30)' },
+};
+
+function StatusPillBadge({ variant }: { variant: PillVariant }) {
+  const cfg = PILL_CONFIG[variant];
   return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{String(value)}</Text>
+    <View style={[styles.pill, { backgroundColor: cfg.bg, borderColor: cfg.border }]}>
+      <View style={[styles.pillDot, { backgroundColor: cfg.color }]} />
+      <Text style={[styles.pillText, { color: cfg.color }]}>{cfg.label}</Text>
     </View>
   );
 }
 
-function Section({ title, children, loading }: { title: string; children: React.ReactNode; loading?: boolean }) {
+// ── Spec row ─────────────────────────────────────────────────────────────────
+
+function SpecRow({ label, value, mono = false, odd }: {
+  label: string; value: string; mono?: boolean; odd: boolean;
+}) {
   return (
-    <View style={styles.section}>
-      <View style={styles.sectionTitleRow}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {loading && <ActivityIndicator size="small" color={Colors.accent} style={{ marginLeft: Spacing.sm }} />}
-      </View>
-      {children}
+    <View style={[styles.specRow, odd && styles.specRowOdd]}>
+      <Text style={styles.specLabel}>{label}</Text>
+      <Text style={[styles.specValue, mono && styles.specValueMono]} numberOfLines={1}>
+        {value || '—'}
+      </Text>
     </View>
   );
 }
 
-function ConfigSections({ config }: { config: CatalogVehicleConfig }) {
-  return (
-    <>
-      {(config.powertrain != null) && (
-        <Section title="TREN MOTRIZ">
-          <FieldRow label="Combustible" value={config.powertrain.engineFuelType} />
-          <FieldRow label="Potencia" value={config.powertrain.engineHp != null ? `${config.powertrain.engineHp} HP` : undefined} />
-          <FieldRow label="Transmisión" value={config.powertrain.transmissionType} />
-          <FieldRow label="Tracción" value={config.powertrain.drivetrain} />
-        </Section>
-      )}
-      {(config.body != null) && (
-        <Section title="CARROCERÍA">
-          <FieldRow label="Estilo" value={config.body.bodyStyle} />
-          <FieldRow label="Puertas" value={config.body.doorCount} />
-          <FieldRow label="Asientos" value={config.body.seatCount} />
-          <FieldRow label="Alto" value={config.body.heightMm != null ? `${config.body.heightMm} mm` : undefined} />
-          <FieldRow label="Ancho" value={config.body.widthMm != null ? `${config.body.widthMm} mm` : undefined} />
-        </Section>
-      )}
-      {(config.chassis != null) && (
-        <Section title="CHASIS">
-          <FieldRow label="Neumáticos" value={config.chassis.tireSize} />
-          <FieldRow label="Llantas" value={config.chassis.rimSize != null ? `${config.chassis.rimSize}"` : undefined} />
-          <FieldRow label="Suspensión Delantera" value={config.chassis.suspensionFront} />
-          <FieldRow label="Suspensión Trasera" value={config.chassis.suspensionRear} />
-          <FieldRow label="Frenos Delanteros" value={config.chassis.brakesFront} />
-          <FieldRow label="Frenos Traseros" value={config.chassis.brakesRear} />
-        </Section>
-      )}
-      {(config.performance != null) && (
-        <Section title="PERFORMANCE">
-          <FieldRow label="Vel. Máxima" value={config.performance.topSpeedKmh != null ? `${config.performance.topSpeedKmh} km/h` : undefined} />
-          <FieldRow label="0-100 km/h" value={config.performance.acceleration0100Sec != null ? `${config.performance.acceleration0100Sec} s` : undefined} />
-          <FieldRow label="Consumo mixto" value={config.performance.consumptionMixedL100km != null ? `${config.performance.consumptionMixedL100km} L/100km` : undefined} />
-        </Section>
-      )}
-      {(config.manufacturing != null) && (
-        <Section title="FABRICACIÓN">
-          <FieldRow label="País" value={config.manufacturing.manufacturingCountry} />
-          <FieldRow label="Años" value={config.manufacturing.manufacturingYears} />
-          <FieldRow label="Plataforma" value={config.manufacturing.platform} />
-        </Section>
-      )}
-      {config.features.length > 0 && (
-        <Section title="EQUIPAMIENTO">
-          {config.features.map((f) => (
-            <View key={f} style={styles.row}>
-              <Text style={styles.featureDot}>·</Text>
-              <Text style={[styles.rowValue, { flex: 1, textAlign: 'left' }]}>{f}</Text>
-            </View>
-          ))}
-        </Section>
-      )}
-    </>
-  );
-}
+// ── Main screen ───────────────────────────────────────────────────────────────
 
 export function VehicleDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const vehicle = useVehicleStore((s) => s.savedVehicles.find((v) => v.id === id));
-  const [detailConfig, setDetailConfig] = useState<CatalogVehicleConfig | null>(
-    vehicle?.catalogConfig ?? null
-  );
-  const [configLoading, setConfigLoading] = useState(false);
+  const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
+  const approvalStatus = useCaptureSessionStore((s) => s.approvalStatus);
+  const setVehicleID = useCaptureSessionStore((s) => s.setVehicleID);
+  const [apiVehicle, setApiVehicle] = useState<ApiVehicle | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    // If we already have config from store (e.g. freshly created), skip fetch
-    if (detailConfig != null) return;
     let cancelled = false;
-    setConfigLoading(true);
     getVehicle(id)
-      .then((apiVehicle) => {
-        if (cancelled) return;
-        if (apiVehicle.catalog_config != null) {
-          setDetailConfig(mapApiCatalogConfig(apiVehicle.catalog_config));
-        }
-      })
-      .catch(() => { /* silently ignore — basic data still shows */ })
-      .finally(() => { if (!cancelled) setConfigLoading(false); });
+      .then((v) => { if (!cancelled) setApiVehicle(v); })
+      .catch(() => {});
     return () => { cancelled = true; };
-  }, [id]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id]);
 
+  // ── Not-found guard ────────────────────────────────────────────────────────
   if (!vehicle) {
     return (
       <SafeAreaView style={styles.safe}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Text style={styles.backText}>‹ Volver</Text>
+          <Text style={styles.backText}>‹ Vehículos</Text>
         </TouchableOpacity>
         <View style={styles.notFound}>
           <Text style={styles.notFoundText}>Vehículo no encontrado.</Text>
@@ -130,185 +99,537 @@ export function VehicleDetailScreen() {
     );
   }
 
+  // ── Derived values ─────────────────────────────────────────────────────────
   const title = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Vehículo';
-  const registeredAt = new Date(vehicle.createdAt).toLocaleDateString('es-AR', {
-    day: '2-digit', month: 'long', year: 'numeric',
-  });
+  const heroImageUrl = apiVehicle?.hero_image?.cdn_url ?? null;
+  const features = vehicle.catalogConfig?.features ?? apiVehicle?.catalog_config?.features ?? [];
+
+  const capturedSlugs = Object.keys(capturedPhotos);
+  const capturedCount = capturedSlugs.length;
+  const discardedCount = capturedSlugs.filter((s) => approvalStatus[s] === 'discarded').length;
+  const pendingCount = Math.max(0, TOTAL_SHOTS - capturedCount);
+
+  const statusVariant = getStatusVariant(apiVehicle?.status, capturedCount);
+
+  const pc = apiVehicle?.catalog_config;
+  const powertrain = pc?.powertrain;
+  const body = pc?.body;
+
+  const motorStr = [
+    powertrain?.engineFuelType,
+    powertrain?.engineHp != null ? `${powertrain.engineHp} hp` : null,
+  ].filter(Boolean).join(' · ') || '—';
+
+  const specs: { label: string; value: string; mono?: boolean }[] = [
+    { label: 'Año',              value: vehicle.year != null ? String(vehicle.year) : '—', mono: true },
+    { label: 'Marca',            value: vehicle.make ?? '—' },
+    { label: 'Modelo',           value: vehicle.model ?? '—' },
+    { label: 'Versión',          value: vehicle.trim ?? pc?.trim ?? '—' },
+    { label: 'Color exterior',   value: vehicle.color ?? apiVehicle?.exterior_color ?? '—' },
+    { label: 'Color interior',   value: apiVehicle?.interior_color ?? '—' },
+    { label: 'Motor',            value: motorStr, mono: true },
+    { label: 'Transmisión',      value: powertrain?.transmissionType ?? '—' },
+    { label: 'Kilometraje',      value: vehicle.odometer != null ? `${vehicle.odometer.toLocaleString('es')} km` : '—', mono: true },
+    { label: 'Tracción',         value: powertrain?.drivetrain ?? '—', mono: true },
+    { label: 'Combustible',      value: powertrain?.engineFuelType ?? '—' },
+    { label: 'No. de puertas',   value: body?.doorCount != null ? String(body.doorCount) : '—', mono: true },
+  ];
+
+  // ── Actions ────────────────────────────────────────────────────────────────
+  function handleStartCapture() {
+    setVehicleID(vehicle!.id);
+    router.push('/(app)/photo-shotlist');
+  }
+
+  function handleReviewPhotos() {
+    router.push('/(app)/session-review');
+  }
+
+  function handleViewFeatures() {
+    router.push({ pathname: '/(app)/vehicle-features', params: { id } });
+  }
+
+  // ── Thumbnail data ─────────────────────────────────────────────────────────
+  const thumbData: { key: string; uri: string | null; approved: boolean }[] =
+    capturedSlugs.map((slug) => ({
+      key: slug,
+      uri: capturedPhotos[slug]?.uri ?? null,
+      approved: approvalStatus[slug] === 'approved',
+    }));
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={styles.backText}>‹ Volver</Text>
-        </TouchableOpacity>
-        <Text style={styles.screenTitle} numberOfLines={1}>{title}</Text>
-        <View style={{ width: 60 }} />
-      </View>
-
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Hero */}
+
+        {/* ── 1. Hero ──────────────────────────────────────────────────────── */}
         <View style={styles.hero}>
+          {/* Nav row */}
+          <View style={styles.heroNav}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+              <Text style={styles.backText}>‹ Vehículos</Text>
+            </TouchableOpacity>
+            <Text style={styles.heroNavLabel}>Detalle</Text>
+            <StatusPillBadge variant={statusVariant} />
+          </View>
+
+          {/* Vehicle name */}
           <Text style={styles.heroTitle}>{title}</Text>
+          {vehicle.trim ? (
+            <Text style={styles.heroSub}>{vehicle.trim}{vehicle.color ? ` · ${vehicle.color}` : ''}</Text>
+          ) : null}
           {vehicle.licensePlate ? (
-            <View style={styles.heroPlatePreview}>
+            <View style={styles.heroPlateWrap}>
               <LicensePlate plate={vehicle.licensePlate} compact />
             </View>
+          ) : vehicle.chassisNumber ? (
+            <Text style={styles.heroVin}>{vehicle.chassisNumber}</Text>
           ) : null}
-          <View style={styles.heroBadgeRow}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {vehicle.entryMethod === 'card_scan' ? 'Cédula escaneada' : 'Carga manual'}
-              </Text>
-            </View>
-            <Text style={styles.registeredAt}>Registrado el {registeredAt}</Text>
+
+          {/* Hero image */}
+          <View style={styles.heroImageSlot}>
+            {heroImageUrl ? (
+              <Image
+                source={{ uri: heroImageUrl }}
+                style={styles.heroImage}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={styles.heroImagePlaceholder}>
+                <View style={styles.heroImageIcon}>
+                  <Text style={styles.heroImageIconText}>⬜</Text>
+                </View>
+                <Text style={styles.heroImageLabel}>Foto principal</Text>
+                <Text style={styles.heroImageSub}>Sin imagen asignada</Text>
+              </View>
+            )}
           </View>
         </View>
 
-        {/* Vehicle basics */}
-        <Section title="VEHÍCULO">
-          <FieldRow label="Año" value={vehicle.year} />
-          <FieldRow label="Marca" value={vehicle.make} />
-          <FieldRow label="Modelo" value={vehicle.model} />
-          <FieldRow label="Versión" value={vehicle.trim} />
-          <FieldRow label="Carrocería" value={vehicle.bodyType} />
-          <FieldRow label="Color" value={vehicle.color} />
-          <FieldRow label="Uso" value={vehicle.use} />
-        </Section>
-
-        {vehicle.odometer != null && (
-          <Section title="ESTADO">
-            <FieldRow label="Odómetro" value={`${vehicle.odometer.toLocaleString('es-AR')} km`} />
-          </Section>
-        )}
-
-        {/* Full config sections (from API) */}
-        {configLoading && !detailConfig && (
-          <Section title="ESPECIFICACIONES" loading>
-            <View style={styles.configLoadingPlaceholder} />
-          </Section>
-        )}
-        {detailConfig && <ConfigSections config={detailConfig} />}
-
-        {/* Capture actions */}
-        <View style={styles.actions}>
-          <Text style={styles.actionsLabel}>CAPTURAR VEHÍCULO</Text>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnPrimary]}
-            onPress={() => router.push('/(app)/record')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionBtnIcon}>⬤</Text>
-            <View style={styles.actionBtnText}>
-              <Text style={styles.actionBtnTitle}>Video 360°</Text>
-              <Text style={styles.actionBtnSubtitle}>Grabá un recorrido completo en video</Text>
-            </View>
-            <Text style={styles.actionChevron}>›</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnPrimary]}
-            onPress={() => router.push('/(app)/photo-shotlist')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionBtnIcon}>◈</Text>
-            <View style={styles.actionBtnText}>
-              <Text style={styles.actionBtnTitle}>Lista de Fotos</Text>
-              <Text style={styles.actionBtnSubtitle}>Tomá fotos de cada ángulo del vehículo</Text>
-            </View>
-            <Text style={styles.actionChevron}>›</Text>
-          </TouchableOpacity>
+        {/* ── 2. Datos del vehículo ────────────────────────────────────────── */}
+        <View style={[styles.card, styles.cardSection]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardAccentBar} />
+            <Text style={styles.cardTitle}>Datos del vehículo</Text>
+          </View>
+          {specs.map((s, i) => (
+            <SpecRow key={s.label} label={s.label} value={s.value} mono={s.mono} odd={i % 2 === 0} />
+          ))}
         </View>
+
+        {/* ── 3. Equipamiento ─────────────────────────────────────────────── */}
+        {features.length > 0 && (
+          <TouchableOpacity
+            style={[styles.card, styles.cardSection, styles.equipRow]}
+            onPress={handleViewFeatures}
+            activeOpacity={0.75}
+          >
+            <View style={styles.cardAccentBar} />
+            <Text style={styles.equipTitle}>Equipamiento</Text>
+            <Text style={styles.equipCount}>{features.length} ítems</Text>
+            <Text style={styles.equipChevron}>›</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* ── 4. Sesión fotográfica ────────────────────────────────────────── */}
+        <View style={[styles.card, styles.sessionCard]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardAccentBar} />
+            <Text style={styles.cardTitle}>Sesión fotográfica</Text>
+          </View>
+          <View style={styles.sessionBody}>
+            {/* Ring + stats */}
+            <View style={styles.sessionProgressRow}>
+              <View style={styles.ringWrap}>
+                <ProgressRing
+                  total={TOTAL_SHOTS}
+                  done={capturedCount}
+                  size={72}
+                  color={Colors.accent}
+                />
+                <Text style={styles.ringFraction}>{capturedCount}/{TOTAL_SHOTS}</Text>
+                <Text style={styles.ringSub}>tomas</Text>
+              </View>
+              <View style={styles.sessionStats}>
+                <View style={styles.statRow}>
+                  <Text style={styles.statLabel}>Capturadas</Text>
+                  <Text style={[styles.statVal, { color: Colors.success }]}>{capturedCount}</Text>
+                </View>
+                <View style={styles.statRow}>
+                  <Text style={styles.statLabel}>Descartadas</Text>
+                  <Text style={[styles.statVal, { color: Colors.textMuted }]}>{discardedCount}</Text>
+                </View>
+                <View style={styles.statRow}>
+                  <Text style={styles.statLabel}>Pendientes</Text>
+                  <Text style={[styles.statVal, { color: Colors.warning }]}>{pendingCount}</Text>
+                </View>
+                {/* Linear progress bar */}
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${Math.round((capturedCount / TOTAL_SHOTS) * 100)}%` },
+                    ]}
+                  />
+                </View>
+              </View>
+            </View>
+
+            {/* CTA */}
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleStartCapture} activeOpacity={0.85}>
+              <Text style={styles.btnPrimaryText}>Continuar sesión</Text>
+            </TouchableOpacity>
+
+            {capturedCount > 0 && (
+              <TouchableOpacity onPress={handleReviewPhotos} activeOpacity={0.7}>
+                <Text style={styles.btnLink}>Revisar fotos capturadas</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {/* ── 5. Fotos capturadas ──────────────────────────────────────────── */}
+        {capturedCount > 0 && (
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={styles.cardAccentBar} />
+              <Text style={styles.cardTitle}>Fotos capturadas</Text>
+              <Text style={styles.cardCount}>{capturedCount} de {TOTAL_SHOTS}</Text>
+            </View>
+            <FlatList
+              data={thumbData}
+              horizontal
+              keyExtractor={(item) => item.key}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.thumbStrip}
+              renderItem={({ item }) => (
+                <View style={styles.thumb}>
+                  {item.uri ? (
+                    <Image source={{ uri: item.uri }} style={styles.thumbImage} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.thumbImage, styles.thumbPlaceholder]} />
+                  )}
+                  {item.approved && (
+                    <View style={styles.thumbCheck}>
+                      <Text style={styles.thumbCheckMark}>✓</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+              ListFooterComponent={
+                pendingCount > 0 ? (
+                  <View style={styles.thumbGhost}>
+                    <Text style={styles.thumbGhostNum}>+{pendingCount}</Text>
+                    <Text style={styles.thumbGhostLabel}>pendientes</Text>
+                  </View>
+                ) : null
+              }
+            />
+          </View>
+        )}
+
+        {/* ── 6. Notas ─────────────────────────────────────────────────────── */}
+        <View style={[styles.card, styles.cardSection]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardAccentBar} />
+            <Text style={styles.cardTitle}>Notas</Text>
+          </View>
+          <View style={styles.notasBody}>
+            <View style={styles.notasField}>
+              <Text style={styles.notasText}>Sin notas. Toca el ícono para agregar.</Text>
+              <TouchableOpacity style={styles.editIcon} activeOpacity={0.7}>
+                <Text style={{ color: Colors.accent, fontSize: 14 }}>✎</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.bottomSafe} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.canvas },
-  backBtn: { padding: Spacing.xl, paddingBottom: 0 },
-  notFound: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  notFoundText: { ...TextStyle.body, color: Colors.textMuted },
+// ── Styles ────────────────────────────────────────────────────────────────────
 
-  topBar: {
+const HERO_BG = '#1A2332';
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: HERO_BG },
+
+  scroll: { backgroundColor: Colors.canvas, paddingBottom: Spacing['5xl'] },
+
+  // ── Hero ──
+  hero: {
+    backgroundColor: HERO_BG,
+    paddingHorizontal: Spacing.base,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xl,
+  },
+  heroNav: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    backgroundColor: Colors.surface,
-    ...Shadow.sm,
+    marginBottom: Spacing.lg,
   },
-  backText: { ...TextStyle.body, color: Colors.accent, width: 60 },
-  screenTitle: { ...TextStyle.heading3, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
+  backBtn: { paddingVertical: Spacing.sm },
+  backText: { ...TextStyle.body, color: 'rgba(255,255,255,0.7)' },
+  heroNavLabel: {
+    ...TextStyle.label,
+    color: 'rgba(255,255,255,0.45)',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+  },
 
-  scroll: { padding: Spacing.xl, paddingBottom: Spacing['5xl'] },
+  // Status pill
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  pillDot: { width: 6, height: 6, borderRadius: 3 },
+  pillText: { ...TextStyle.caption, fontFamily: FontFamily.sansSemiBold, letterSpacing: 0.3 },
 
-  hero: { marginBottom: Spacing.xl },
-  heroTitle: { ...TextStyle.heading1, color: Colors.textPrimary },
-  heroPlatePreview: { marginTop: Spacing.base },
-  heroBadgeRow: {
+  // Vehicle name
+  heroTitle: { ...TextStyle.heading2, color: Colors.white, letterSpacing: -0.3 },
+  heroSub: { ...TextStyle.body, color: 'rgba(255,255,255,0.55)', marginTop: 2, marginBottom: Spacing.sm },
+  heroVin: {
+    ...TextStyle.monoSmall,
+    color: 'rgba(255,255,255,0.4)',
+    marginTop: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 5,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    alignSelf: 'flex-start',
+  },
+
+  // Hero image slot
+  heroImageSlot: {
+    marginTop: Spacing.base,
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    backgroundColor: '#243044',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    borderStyle: 'dashed',
+  },
+  heroImage: { width: '100%', height: '100%' },
+  heroImagePlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+  },
+  heroImageIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.full,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroImageIconText: { fontSize: 14, opacity: 0.4 },
+  heroImageLabel: {
+    ...TextStyle.label,
+    color: 'rgba(255,255,255,0.3)',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  heroImageSub: { ...TextStyle.monoSmall, color: 'rgba(255,255,255,0.18)' },
+
+  // ── Cards ──
+  card: {
+    backgroundColor: Colors.surface,
+    marginHorizontal: Spacing.base,
+    marginTop: Spacing.sm,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
+    ...Shadow.card,
+  },
+  cardSection: { marginTop: Spacing.sm },
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    marginTop: Spacing.sm,
-    flexWrap: 'wrap',
+    paddingHorizontal: Spacing.base,
+    paddingTop: Spacing.base,
+    paddingBottom: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(15,25,35,0.07)',
   },
-  badge: {
-    backgroundColor: Colors.accentLight,
-    borderRadius: Radius.full,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
+  cardAccentBar: {
+    width: 3,
+    height: 18,
+    backgroundColor: Colors.accent,
+    borderRadius: 2,
   },
-  badgeText: { ...TextStyle.bodySmall, color: Colors.accent },
-  registeredAt: { ...TextStyle.caption, color: Colors.textMuted },
+  cardTitle: {
+    ...TextStyle.label,
+    color: Colors.textPrimary,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    flex: 1,
+  },
+  cardCount: { ...TextStyle.monoSmall, color: Colors.textMuted },
 
-  section: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.base,
-    marginBottom: Spacing.base,
-    ...Shadow.sm,
-  },
-  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm },
-  sectionTitle: { ...TextStyle.label, color: Colors.textMuted },
-  row: {
+  // ── Session card top border ──
+  sessionCard: { borderTopWidth: 3, borderTopColor: Colors.accent },
+
+  // ── Spec grid ──
+  specRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    paddingHorizontal: Spacing.base,
     paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: 'rgba(15,25,35,0.06)',
   },
-  rowLabel: { ...TextStyle.body, color: Colors.textSecondary, flex: 1 },
-  rowValue: { ...TextStyle.body, color: Colors.textPrimary, flex: 2, textAlign: 'right' },
-  featureDot: { ...TextStyle.body, color: Colors.accent, marginRight: Spacing.sm, width: 16 },
+  specRowOdd: { backgroundColor: '#F8F9FA' },
+  specLabel: { ...TextStyle.body, color: Colors.textSecondary, flex: 1 },
+  specValue: { ...TextStyle.body, color: Colors.textPrimary, fontFamily: FontFamily.sansMedium, textAlign: 'right', flexShrink: 1 },
+  specValueMono: { fontFamily: FontFamily.mono, fontSize: 13 },
 
-  configLoadingPlaceholder: { height: 40 },
-
-  actions: { marginTop: Spacing.sm },
-  actionsLabel: { ...TextStyle.label, color: Colors.textMuted, marginBottom: Spacing.sm },
-  actionBtn: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    padding: Spacing.base,
+  // ── Session progress ──
+  sessionBody: { padding: Spacing.base },
+  sessionProgressRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.base,
+    gap: Spacing.lg,
+    marginBottom: Spacing.base,
+  },
+  ringWrap: { alignItems: 'center', gap: 2 },
+  ringFraction: { ...TextStyle.monoSmall, color: Colors.textPrimary, fontFamily: FontFamily.monoMedium },
+  ringSub: { ...TextStyle.caption, color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
+
+  sessionStats: { flex: 1, gap: Spacing.xs },
+  statRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statLabel: { ...TextStyle.bodySmall, color: Colors.textSecondary },
+  statVal: { fontFamily: FontFamily.monoMedium, fontSize: 13 },
+
+  progressTrack: {
+    marginTop: Spacing.xs,
+    height: 4,
+    backgroundColor: '#EEF2F5',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', backgroundColor: Colors.accent, borderRadius: 2 },
+
+  // CTA
+  btnPrimary: {
+    backgroundColor: Colors.accent,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.base,
+    alignItems: 'center',
     marginBottom: Spacing.sm,
-    ...Shadow.card,
+    ...Shadow.md,
   },
-  actionBtnPrimary: {
-    borderColor: Colors.accent,
+  btnPrimaryText: { ...TextStyle.cta, color: Colors.white },
+  btnLink: {
+    ...TextStyle.bodySmall,
+    color: Colors.accent,
+    fontFamily: FontFamily.sansMedium,
+    textAlign: 'center',
+    paddingVertical: Spacing.xs,
+  },
+
+  // ── Thumbnails ──
+  thumbStrip: {
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  thumb: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    backgroundColor: Colors.border,
+  },
+  thumbImage: { width: 64, height: 64 },
+  thumbPlaceholder: { backgroundColor: '#D1DBE3' },
+  thumbCheck: {
+    position: 'absolute',
+    bottom: 4,
+    right: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumbCheckMark: { color: Colors.white, fontSize: 10, fontFamily: FontFamily.sansBold },
+  thumbGhost: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.sm,
+    backgroundColor: '#F0F3F5',
+    borderWidth: 1.5,
+    borderColor: '#CDD5DB',
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  thumbGhostNum: { fontFamily: FontFamily.monoMedium, fontSize: 12, color: Colors.textMuted },
+  thumbGhostLabel: { ...TextStyle.caption, color: Colors.textMuted },
+
+  // ── Notas ──
+  notasBody: { padding: Spacing.base },
+  notasField: {
+    backgroundColor: '#F8F9FA',
+    borderWidth: 1,
+    borderColor: 'rgba(15,25,35,0.07)',
+    borderRadius: Radius.sm,
+    padding: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    minHeight: 56,
+  },
+  notasText: { ...TextStyle.body, color: Colors.textMuted, fontStyle: 'italic', flex: 1, lineHeight: 22 },
+  editIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.xs,
     backgroundColor: Colors.accentLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  actionBtnIcon: { fontSize: 22, color: Colors.accent, width: 28, textAlign: 'center' },
-  actionBtnText: { flex: 1 },
-  actionBtnTitle: { ...TextStyle.cardTitle, color: Colors.accentDark },
-  actionBtnSubtitle: { ...TextStyle.bodySmall, color: Colors.textSecondary, marginTop: 2 },
-  actionChevron: { fontSize: 20, color: Colors.textMuted },
+
+  // ── Plate ──
+  heroPlateWrap: { marginTop: Spacing.sm, alignSelf: 'flex-start' },
+
+  // ── Equipamiento row ──
+  equipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.base,
+    gap: Spacing.sm,
+  },
+  equipTitle: {
+    ...TextStyle.label,
+    color: Colors.textPrimary,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    flex: 1,
+  },
+  equipCount: { ...TextStyle.monoSmall, color: Colors.textMuted },
+  equipChevron: { fontSize: 20, color: Colors.textMuted, lineHeight: 22 },
+
+  // ── Misc ──
+  notFound: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  notFoundText: { ...TextStyle.body, color: Colors.textMuted },
+  bottomSafe: { height: Spacing['2xl'] },
 });
