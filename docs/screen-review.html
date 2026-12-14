@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>touring — screen review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;0,9..40,900;1,9..40,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ─── RESET ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ─── DESIGN TOKENS (mirrored from tokens.ts) ───────────── */
+    :root {
+      --canvas:          #FAFAFA;
+      --surface:         #FFFFFF;
+      --border:          #EBEBEB;
+      --text-primary:    #111111;
+      --text-secondary:  #707070;
+      --text-muted:      #C0C0C0;
+      --text-inverse:    #FFFFFF;
+      --accent:          #0EA5E9;
+      --accent-light:    #E0F2FE;
+      --accent-dark:     #0284C7;
+      --danger:          #F43F5E;
+      --danger-light:    #FFF1F2;
+      --danger-border:   #FECDD3;
+      --danger-text:     #BE123C;
+      --success:         #10B981;
+      --success-light:   #F0FDF4;
+      --success-border:  #BBF7D0;
+      --success-text:    #15803D;
+      --warning:         #F59E0B;
+      --warning-light:   #FFFBEB;
+      --warning-border:  #FDE68A;
+      --warning-text:    #92400E;
+    }
+
+    /* ─── PAGE ───────────────────────────────────────────────── */
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: #080808;
+      color: #fff;
+      padding: 56px 48px 96px;
+      min-height: 100vh;
+    }
+
+    /* ─── DOC HEADER ─────────────────────────────────────────── */
+    .doc-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-bottom: 80px;
+      padding-bottom: 48px;
+      border-bottom: 1px solid #1c1c1c;
+    }
+    .doc-logo {
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+    .doc-eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #444;
+      margin-bottom: 20px;
+    }
+    .doc-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .chip {
+      background: #161616;
+      border: 1px solid #2a2a2a;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: #555;
+      letter-spacing: 0.5px;
+    }
+
+    /* ─── SECTION ────────────────────────────────────────────── */
+    .section {
+      margin-bottom: 88px;
+    }
+    .section-eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #444;
+      margin-bottom: 6px;
+    }
+    .section-title {
+      font-size: 24px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+    .section-desc {
+      font-size: 13px;
+      color: #555;
+      margin-bottom: 36px;
+      line-height: 1.6;
+      max-width: 560px;
+    }
+
+    /* ─── PHONES ROW ─────────────────────────────────────────── */
+    .phones {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 36px;
+      align-items: flex-start;
+    }
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .phone-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: #444;
+      text-align: center;
+      max-width: 220px;
+      line-height: 1.5;
+    }
+    .phone-state {
+      display: inline-block;
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: #0EA5E9;
+      letter-spacing: 0.5px;
+      margin-top: 4px;
+    }
+
+    /* ─── PHONE FRAME ────────────────────────────────────────── */
+    .phone {
+      width: 248px;
+      height: 520px;
+      border-radius: 44px;
+      border: 8px solid #232323;
+      position: relative;
+      overflow: hidden;
+      background: #000;
+      box-shadow:
+        0 0 0 1px #111,
+        0 0 0 2px #1e1e1e,
+        0 32px 64px rgba(0,0,0,0.7),
+        inset 0 0 0 1px rgba(255,255,255,0.03);
+    }
+    /* Dynamic island */
+    .phone::before {
+      content: '';
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 72px;
+      height: 20px;
+      background: #000;
+      border-radius: 12px;
+      z-index: 999;
+      box-shadow: 0 0 0 1px #1a1a1a;
+    }
+    /* Side button */
+    .phone::after {
+      content: '';
+      position: absolute;
+      right: -11px;
+      top: 100px;
+      width: 3px;
+      height: 56px;
+      background: #2a2a2a;
+      border-radius: 2px;
+    }
+    .screen {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       SCREEN: PERMISSION GATE
+    ═══════════════════════════════════════════════════════════ */
+    .s-perm {
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 32px 24px;
+      height: 100%;
+      gap: 0;
+    }
+    .perm-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: #161616;
+      border: 1px solid #2a2a2a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      font-size: 22px;
+    }
+    .perm-title {
+      color: #fff;
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      line-height: 1.3;
+    }
+    .perm-text {
+      color: #707070;
+      font-size: 12px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .perm-btn {
+      background: #fff;
+      color: #000;
+      font-weight: 700;
+      font-size: 13px;
+      border-radius: 8px;
+      padding: 11px 22px;
+      border: none;
+      letter-spacing: 0.3px;
+    }
+    .perm-checking {
+      color: #555;
+      font-size: 13px;
+      font-family: 'DM Mono', monospace;
+    }
+    .perm-spinner {
+      width: 20px;
+      height: 20px;
+      border: 2px solid #222;
+      border-top-color: #555;
+      border-radius: 50%;
+      margin-bottom: 16px;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ═══════════════════════════════════════════════════════════
+       SCREEN: CAMERA SCREEN (photo mode)
+    ═══════════════════════════════════════════════════════════ */
+    .s-camera {
+      background: #111;
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    .cam-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 25% 65%, rgba(45,38,20,0.9) 0%, transparent 55%),
+        radial-gradient(ellipse at 75% 35%, rgba(20,28,45,0.9) 0%, transparent 55%),
+        radial-gradient(ellipse at 50% 50%, rgba(30,25,15,0.6) 0%, transparent 70%),
+        linear-gradient(160deg, #18160a 0%, #080808 45%, #0c0e18 100%);
+    }
+    /* Rule-of-thirds grid */
+    .cam-grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .gl { position: absolute; background: rgba(255,255,255,0.3); }
+    .gl-v1 { left: 33.33%; top: 0; bottom: 0; width: 1px; }
+    .gl-v2 { left: 66.66%; top: 0; bottom: 0; width: 1px; }
+    .gl-h1 { top: 33.33%; left: 0; right: 0; height: 1px; }
+    .gl-h2 { top: 66.66%; left: 0; right: 0; height: 1px; }
+    /* Car silhouette */
+    .cam-silhouette {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cam-silhouette svg {
+      width: 86%;
+      opacity: 0.17;
+    }
+    /* Horizon indicator */
+    .cam-horizon {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 56px;
+      height: 2px;
+      background: #00ff88;
+      border-radius: 2px;
+      box-shadow: 0 0 6px rgba(0,255,136,0.6);
+    }
+    .cam-horizon::before,
+    .cam-horizon::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #00ff88;
+      box-shadow: 0 0 6px rgba(0,255,136,0.6);
+    }
+    .cam-horizon::before { left: -8px; }
+    .cam-horizon::after  { right: -8px; }
+
+    /* ═══════════════════════════════════════════════════════════
+       SCREEN: RECORD SCREEN
+    ═══════════════════════════════════════════════════════════ */
+    .s-record {
+      background: #000;
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    /* Reuse cam-bg */
+    .s-record .cam-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 25% 65%, rgba(45,38,20,0.9) 0%, transparent 55%),
+        radial-gradient(ellipse at 75% 35%, rgba(20,28,45,0.9) 0%, transparent 55%),
+        linear-gradient(160deg, #18160a 0%, #080808 45%, #0c0e18 100%);
+    }
+    /* Top bar */
+    .r-topbar {
+      position: absolute;
+      top: 36px;
+      left: 0; right: 0;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      z-index: 10;
+    }
+    .r-back {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.55);
+      border: 1px solid rgba(255,255,255,0.1);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .r-model-pill {
+      margin-left: 8px;
+      background: rgba(0,0,0,0.55);
+      border-radius: 6px;
+      padding: 3px 8px;
+      color: #ffb340;
+      font-family: 'DM Mono', monospace;
+      font-size: 8px;
+      letter-spacing: 0.3px;
+    }
+    /* Bounding box */
+    .r-bbox {
+      position: absolute;
+      border: 2px solid #ffb340;
+      left: 14%;
+      top: 18%;
+      width: 72%;
+      height: 48%;
+      pointer-events: none;
+    }
+    .r-bbox-locked { border-color: #00ff88; box-shadow: 0 0 8px rgba(0,255,136,0.25); }
+    /* Corner accents */
+    .r-bbox::before, .r-bbox::after {
+      content: '';
+      position: absolute;
+    }
+    /* Shaking bar */
+    .r-shake-track {
+      position: absolute;
+      bottom: 86px;
+      left: 14px;
+      width: 56%;
+      height: 5px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 3px;
+    }
+    .r-shake-label {
+      position: absolute;
+      bottom: 94px;
+      left: 14px;
+      font-family: 'DM Mono', monospace;
+      font-size: 7px;
+      color: rgba(255,255,255,0.3);
+      letter-spacing: 0.5px;
+    }
+    .r-shake-fill {
+      height: 100%;
+      border-radius: 3px;
+    }
+    /* Recording ring (top right) */
+    .r-ring {
+      position: absolute;
+      top: 34px;
+      right: 14px;
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255,59,48,0.9);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .r-ring-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #ff3b30;
+    }
+    /* Bottom CTA */
+    .r-bottom {
+      position: absolute;
+      bottom: 32px;
+      left: 18px; right: 18px;
+    }
+    .r-cta {
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 1px;
+    }
+    .r-cta-idle    { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.3); }
+    .r-cta-start   { background: #ffffff; color: #000000; }
+    .r-cta-stop    { background: #ff3b30; color: #ffffff; }
+
+    /* ═══════════════════════════════════════════════════════════
+       SCREEN: REVIEW SCREEN
+    ═══════════════════════════════════════════════════════════ */
+    .s-review {
+      background: #0a0a0a;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+    .rv-header {
+      display: flex;
+      align-items: center;
+      padding: 42px 14px 12px;
+      border-bottom: 1px solid #191919;
+      flex-shrink: 0;
+    }
+    .rv-back {
+      color: #fff;
+      font-size: 14px;
+      width: 44px;
+    }
+    .rv-title {
+      flex: 1;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .rv-spacer { width: 44px; }
+    .rv-list {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow: hidden;
+      flex: 1;
+    }
+    .rv-item {
+      background: #161616;
+      border-radius: 10px;
+      display: flex;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .rv-thumb {
+      width: 60px;
+      height: 46px;
+      background: #1e1e1e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #3a3a3a;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .rv-info {
+      flex: 1;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      overflow: hidden;
+    }
+    .rv-id   { color: #fff; font-size: 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rv-meta { color: #666; font-family: 'DM Mono', monospace; font-size: 8px; }
+    .rv-path { color: #333; font-family: 'DM Mono', monospace; font-size: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Empty */
+    .rv-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 32px;
+    }
+    .rv-empty-icon {
+      width: 44px; height: 44px;
+      background: #141414;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      font-size: 20px;
+      color: #2a2a2a;
+    }
+    .rv-empty-title { color: #3a3a3a; font-size: 14px; font-weight: 600; }
+    .rv-empty-sub   { color: #242424; font-size: 11px; text-align: center; line-height: 1.5; }
+
+    /* ═══════════════════════════════════════════════════════════
+       COMPONENT: STATUS BANNER
+    ═══════════════════════════════════════════════════════════ */
+    .component-card {
+      background: var(--canvas);
+      border-radius: 16px;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 420px;
+    }
+    .banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border-width: 1.5px;
+      border-style: solid;
+    }
+    .b-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .b-text { flex: 1; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.5px; line-height: 1.5; }
+    .b-dismiss { font-family: 'DM Mono', monospace; font-size: 11px; padding-left: 8px; opacity: 0.7; cursor: pointer; }
+
+    .banner-success { background: #F0FDF4; border-color: #BBF7D0; }
+    .banner-success .b-dot     { background: #10B981; }
+    .banner-success .b-text    { color: #15803D; }
+    .banner-success .b-dismiss { color: #15803D; }
+
+    .banner-warning { background: #FFFBEB; border-color: #FDE68A; }
+    .banner-warning .b-dot     { background: #F59E0B; }
+    .banner-warning .b-text    { color: #92400E; }
+    .banner-warning .b-dismiss { color: #92400E; }
+
+    .banner-danger  { background: #FFF1F2; border-color: #FECDD3; }
+    .banner-danger  .b-dot     { background: #F43F5E; }
+    .banner-danger  .b-text    { color: #BE123C; }
+    .banner-danger  .b-dismiss { color: #BE123C; }
+
+    .component-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       DESIGN TOKENS REFERENCE
+    ═══════════════════════════════════════════════════════════ */
+    .tokens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 20px;
+      max-width: 900px;
+    }
+    .token-card {
+      background: #111;
+      border: 1px solid #1e1e1e;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .token-card-title {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: #444;
+      margin-bottom: 14px;
+    }
+    .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+    .swatch {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .swatch-box {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .swatch-name {
+      font-family: 'DM Mono', monospace;
+      font-size: 7px;
+      color: #3a3a3a;
+      text-align: center;
+      max-width: 48px;
+      line-height: 1.3;
+    }
+    /* Typography tokens */
+    .type-rows { display: flex; flex-direction: column; gap: 12px; }
+    .type-row { display: flex; align-items: baseline; gap: 16px; }
+    .type-key {
+      font-family: 'DM Mono', monospace;
+      font-size: 8px;
+      color: #333;
+      width: 80px;
+      flex-shrink: 0;
+    }
+    .type-val { color: #ccc; }
+    .t-display   { font-size: 28px; font-weight: 800; letter-spacing: 6px; line-height: 1; }
+    .t-h1        { font-size: 22px; font-weight: 700; line-height: 1.2; }
+    .t-h2        { font-size: 18px; font-weight: 700; line-height: 1.2; }
+    .t-h3        { font-size: 15px; font-weight: 600; line-height: 1.3; }
+    .t-body-lg   { font-size: 14px; font-weight: 400; line-height: 1.5; }
+    .t-body      { font-size: 13px; font-weight: 400; line-height: 1.4; }
+    .t-body-sm   { font-size: 11px; font-weight: 400; line-height: 1.4; }
+    .t-label     { font-size: 10px; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; }
+    .t-cta-lg    { font-size: 14px; font-weight: 800; letter-spacing: 1px; }
+    .t-mono      { font-family: 'DM Mono', monospace; font-size: 12px; }
+    .t-mono-sm   { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.3px; }
+    .t-banner    { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.5px; }
+
+    /* HUD colors reference */
+    .hud-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .hud-swatch {
+      display: flex; align-items: center; gap: 8px;
+      background: #000;
+      border: 1px solid #1e1e1e;
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    .hud-box {
+      width: 16px; height: 16px; border-radius: 4px;
+    }
+    .hud-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: #555;
+    }
+
+    /* ─── DIVIDER ─────────────────────────────────────────────── */
+    hr.div { border: none; border-top: 1px solid #161616; margin: 72px 0; }
+
+    /* ─── ANNOTATION CALLOUTS ────────────────────────────────── */
+    .callout {
+      background: #111;
+      border: 1px solid #1e1e1e;
+      border-left: 3px solid #0EA5E9;
+      border-radius: 0 8px 8px 0;
+      padding: 10px 14px;
+      margin-top: 20px;
+      font-size: 12px;
+      color: #555;
+      max-width: 560px;
+      line-height: 1.6;
+    }
+    .callout strong { color: #888; font-weight: 600; }
+    .callout code {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      background: #1a1a1a;
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: #0EA5E9;
+    }
+    .callout-warn { border-left-color: #F59E0B; }
+    .callout-warn strong { color: #F59E0B; }
+    .callout-danger { border-left-color: #F43F5E; }
+
+  </style>
+</head>
+<body>
+
+  <!-- ═══ HEADER ═════════════════════════════════════════════ -->
+  <header class="doc-header">
+    <p class="doc-eyebrow">screen review · 2026-11-22</p>
+    <h1 class="doc-logo">touring</h1>
+    <div class="doc-chips">
+      <span class="chip">React Native 0.81</span>
+      <span class="chip">Expo SDK 54</span>
+      <span class="chip">VisionCamera 4.x</span>
+      <span class="chip">Skia 2.x</span>
+      <span class="chip">Design: Chalk B + DM Sans</span>
+    </div>
+  </header>
+
+  <!-- ═══ 1. PERMISSION GATE ══════════════════════════════════ -->
+  <section class="section">
+    <p class="section-eyebrow">01 · permission gate</p>
+    <h2 class="section-title">PermissionGate</h2>
+    <p class="section-desc">
+      Entry guard rendered by <code style="font-family:monospace;font-size:12px;color:#0EA5E9">app/index.tsx</code>.
+      Requests camera + media library on mount. Three states: checking → granted (passes through to CameraScreen) → denied.
+    </p>
+
+    <div class="phones">
+
+      <!-- State: checking -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-perm">
+              <div class="perm-spinner"></div>
+              <p class="perm-checking">Requesting permissions…</p>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">state: checking</span><br/>
+          Auto-runs permission request on mount
+        </p>
+      </div>
+
+      <!-- State: denied — camera only -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-perm">
+              <div class="perm-icon">📷</div>
+              <p class="perm-title">Camera Access Required</p>
+              <p class="perm-text">
+                Touring needs camera access to capture vehicle photographs.
+              </p>
+              <button class="perm-btn">Open Settings</button>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">state: denied / camera</span><br/>
+          "Open Settings" calls <code style="font-family:monospace;font-size:9px">Linking.openSettings()</code>
+        </p>
+      </div>
+
+      <!-- State: denied — both -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-perm">
+              <div class="perm-icon">🔒</div>
+              <p class="perm-title">Camera &amp; Photo Library Access Required</p>
+              <p class="perm-text">
+                Touring needs camera and photo library access to capture vehicle photographs.
+              </p>
+              <button class="perm-btn">Open Settings</button>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">state: denied / camera-and-library</span><br/>
+          Combined denial message
+        </p>
+      </div>
+
+    </div>
+
+    <div class="callout callout-warn">
+      <strong>Style note:</strong> Uses hardcoded <code>#000</code>, <code>#fff</code>, <code>#aaa</code>, raw <code>padding: 32</code>.
+      Not using tokens. Candidate for refactor to <code>Colors.black</code>, <code>TextStyle.heading2</code>, <code>Spacing['2xl']</code>.
+    </div>
+  </section>
+
+  <hr class="div" />
+
+  <!-- ═══ 2. CAMERA SCREEN ═════════════════════════════════════ -->
+  <section class="section">
+    <p class="section-eyebrow">02 · camera screen</p>
+    <h2 class="section-title">CameraScreen + VehicleOverlay</h2>
+    <p class="section-desc">
+      Photo capture mode. VisionCamera viewfinder fills the screen. Skia canvas overlay (zIndex 10)
+      composites grid lines, vehicle silhouette, and horizon indicator — all running on the UI/GPU thread.
+    </p>
+
+    <div class="phones">
+
+      <!-- No overlays -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-camera">
+              <div class="cam-bg"></div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">overlays: off</span><br/>
+          Raw camera viewfinder. Black bg fallback when no device.
+        </p>
+      </div>
+
+      <!-- Grid only -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-camera">
+              <div class="cam-bg"></div>
+              <div class="cam-grid">
+                <div class="gl gl-v1"></div>
+                <div class="gl gl-v2"></div>
+                <div class="gl gl-h1"></div>
+                <div class="gl gl-h2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">showGrid: true</span><br/>
+          Rule-of-thirds at 35% opacity
+        </p>
+      </div>
+
+      <!-- Grid + silhouette + horizon -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-camera">
+              <div class="cam-bg"></div>
+              <div class="cam-grid">
+                <div class="gl gl-v1"></div>
+                <div class="gl gl-v2"></div>
+                <div class="gl gl-h1"></div>
+                <div class="gl gl-h2"></div>
+              </div>
+              <div class="cam-silhouette">
+                <svg viewBox="0 0 400 162" xmlns="http://www.w3.org/2000/svg" stroke="white" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <!-- Body outline with integrated wheel arches -->
+                  <path stroke-width="1.5" d="M 79,103 L 25,103 Q 12,103 10,90 Q 8,77 15,65 L 26,50 Q 40,32 65,22 L 112,13 Q 128,10 142,10 L 240,10 Q 254,10 264,18 L 283,44 Q 288,56 290,70 L 292,90 Q 293,100 282,103 L 321,103 A 26,26 0 0 0 269,103 L 131,103 A 26,26 0 0 0 79,103 Z"/>
+                  <!-- Greenhouse / window area -->
+                  <path stroke-width="1.5" d="M 143,40 L 163,10 L 238,10 Q 250,10 259,19 L 275,40 Z"/>
+                  <!-- B-pillar -->
+                  <line stroke-width="1.5" x1="199" y1="10" x2="199" y2="40"/>
+                  <!-- Front wheel -->
+                  <circle stroke-width="1.5" cx="105" cy="120" r="22"/>
+                  <circle stroke-width="1" cx="105" cy="120" r="9"/>
+                  <!-- Rear wheel -->
+                  <circle stroke-width="1.5" cx="295" cy="120" r="22"/>
+                  <circle stroke-width="1" cx="295" cy="120" r="9"/>
+                </svg>
+              </div>
+              <div class="cam-horizon"></div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">all overlays: on</span><br/>
+          Grid + silhouette (front‑3/4) + horizon level (green = level)
+        </p>
+      </div>
+
+      <!-- Tilted horizon -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-camera">
+              <div class="cam-bg"></div>
+              <div class="cam-grid">
+                <div class="gl gl-v1"></div>
+                <div class="gl gl-v2"></div>
+                <div class="gl gl-h1"></div>
+                <div class="gl gl-h2"></div>
+              </div>
+              <div class="cam-silhouette">
+                <svg viewBox="0 0 320 130" xmlns="http://www.w3.org/2000/svg" stroke="white" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18,88 L18,72 Q20,68 32,55 Q52,32 85,22 Q115,14 155,13 Q195,13 225,20 Q255,27 268,48 Q276,58 280,70 L302,72 L302,88 Q302,94 296,94 L280,94 Q276,106 255,108 Q234,110 230,94 L90,94 Q86,106 65,108 Q44,110 40,94 L24,94 Q18,94 18,88 Z"/>
+                  <ellipse cx="65" cy="98" rx="22" ry="12"/>
+                  <ellipse cx="245" cy="98" rx="22" ry="12"/>
+                  <path d="M82,56 Q96,36 125,28 L195,28 Q220,30 234,50 L238,65 L78,65 Z"/>
+                </svg>
+              </div>
+              <!-- Tilted horizon (orange = not level) -->
+              <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-8deg);width:56px;height:2px;background:#ff6b35;border-radius:2px;box-shadow:0 0 6px rgba(255,107,53,0.6);"></div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">roll: 8° off-level</span><br/>
+          Horizon turns orange when <code style="font-family:monospace;font-size:9px">|roll| &gt; 2°</code>
+        </p>
+      </div>
+
+    </div>
+
+    <div class="callout">
+      <strong>Architecture:</strong> Skia canvas sits above the Camera via <code>zIndex: 10</code>.
+      GridLines and HorizonIndicator both run on the UI thread via Reanimated SharedValues — no JS bridge crossing per frame.
+    </div>
+  </section>
+
+  <hr class="div" />
+
+  <!-- ═══ 3. RECORD SCREEN ══════════════════════════════════════ -->
+  <section class="section">
+    <p class="section-eyebrow">03 · record screen</p>
+    <h2 class="section-title">RecordScreen + RecordingOverlay</h2>
+    <p class="section-desc">
+      Video capture mode. YOLO frame processor runs continuously.
+      CTA button progresses through states as vehicle detection confidence crosses 0.55.
+      Skia overlay (zIndex 20) renders bbox, shaking bar, and recording ring.
+    </p>
+
+    <div class="phones">
+
+      <!-- idle: no vehicle -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-record">
+              <div class="cam-bg"></div>
+              <!-- top bar -->
+              <div class="r-topbar">
+                <div class="r-back">✕</div>
+                <div class="r-model-pill">Loading detection model…</div>
+              </div>
+              <!-- shake bar (calm) -->
+              <div class="r-shake-label">stability</div>
+              <div class="r-shake-track">
+                <div class="r-shake-fill" style="width:12%;background:#00ff88;"></div>
+              </div>
+              <!-- CTA -->
+              <div class="r-bottom">
+                <div class="r-cta r-cta-idle">ALIGN VEHICLE FRONT</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">status: idle</span><br/>
+          Model loading · no bbox · CTA disabled
+        </p>
+      </div>
+
+      <!-- vehicle-detected: bbox amber -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-record">
+              <div class="cam-bg"></div>
+              <!-- top bar -->
+              <div class="r-topbar">
+                <div class="r-back">✕</div>
+              </div>
+              <!-- bbox: confidence 0.42 (amber) -->
+              <div class="r-bbox" style="border-color:#ffb340;top:22%;left:12%;width:76%;height:46%;box-shadow:0 0 8px rgba(255,179,64,0.2);"></div>
+              <!-- shake bar (calm) -->
+              <div class="r-shake-label">stability</div>
+              <div class="r-shake-track">
+                <div class="r-shake-fill" style="width:18%;background:#00ff88;"></div>
+              </div>
+              <!-- CTA -->
+              <div class="r-bottom">
+                <div class="r-cta r-cta-idle">ALIGN VEHICLE FRONT</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">status: idle / conf 0.42</span><br/>
+          Amber bbox · confidence below 0.55 · CTA still disabled
+        </p>
+      </div>
+
+      <!-- vehicle-detected: bbox green, CTA enabled -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-record">
+              <div class="cam-bg"></div>
+              <!-- top bar -->
+              <div class="r-topbar">
+                <div class="r-back">✕</div>
+              </div>
+              <!-- bbox: confidence 0.78 (green) -->
+              <div class="r-bbox r-bbox-locked" style="top:20%;left:10%;width:80%;height:50%;"></div>
+              <!-- shake bar (calm) -->
+              <div class="r-shake-label">stability</div>
+              <div class="r-shake-track">
+                <div class="r-shake-fill" style="width:15%;background:#00ff88;"></div>
+              </div>
+              <!-- CTA enabled -->
+              <div class="r-bottom">
+                <div class="r-cta r-cta-start">START RECORDING</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">status: vehicle-detected</span><br/>
+          Green bbox (conf ≥ 0.55) · CTA enabled
+        </p>
+      </div>
+
+      <!-- recording: ring + red CTA -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-record">
+              <div class="cam-bg"></div>
+              <!-- top bar -->
+              <div class="r-topbar">
+                <div class="r-back">✕</div>
+              </div>
+              <!-- recording ring (top right) -->
+              <div class="r-ring">
+                <div class="r-ring-dot"></div>
+              </div>
+              <!-- bbox: green, slightly smaller -->
+              <div class="r-bbox r-bbox-locked" style="top:22%;left:12%;width:76%;height:46%;"></div>
+              <!-- shake bar (mild warning) -->
+              <div class="r-shake-label">stability</div>
+              <div class="r-shake-track">
+                <div class="r-shake-fill" style="width:48%;background:#ffb340;"></div>
+              </div>
+              <!-- CTA: stop -->
+              <div class="r-bottom">
+                <div class="r-cta r-cta-stop">STOP RECORDING</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">status: recording</span><br/>
+          Red ring pulses · shaking bar yellow · red CTA
+        </p>
+      </div>
+
+      <!-- stopping -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-record">
+              <div class="cam-bg"></div>
+              <div class="r-topbar">
+                <div class="r-back">✕</div>
+              </div>
+              <div class="r-shake-label">stability</div>
+              <div class="r-shake-track">
+                <div class="r-shake-fill" style="width:0%;background:#00ff88;"></div>
+              </div>
+              <div class="r-bottom">
+                <div class="r-cta r-cta-idle">SAVING…</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">status: stopping</span><br/>
+          Saving metadata + sidecar file. Navigates back on complete.
+        </p>
+      </div>
+
+    </div>
+
+    <div class="callout callout-warn">
+      <strong>Style note:</strong> Uses many hardcoded values: <code>#ff3b30</code>, <code>#ffb340</code>, <code>#00ff88</code>,
+      <code>rgba(0,0,0,0.5)</code>. The stop-red and warning-amber should be in <code>Colors</code>.
+      The CTA shape/spacing bypasses <code>Spacing</code> and <code>Radius</code> tokens.
+    </div>
+  </section>
+
+  <hr class="div" />
+
+  <!-- ═══ 4. REVIEW SCREEN ══════════════════════════════════════ -->
+  <section class="section">
+    <p class="section-eyebrow">04 · review screen</p>
+    <h2 class="section-title">ReviewScreen</h2>
+    <p class="section-desc">
+      Lists all saved recordings from <code style="font-family:monospace;font-size:12px;color:#0EA5E9">recordingStore.savedRecordings</code>.
+      Dark-themed (intentional for media context). Each item shows ID, timestamp, duration, and sidecar path.
+    </p>
+
+    <div class="phones">
+
+      <!-- Empty state -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-review">
+              <div class="rv-header">
+                <span class="rv-back">‹ Back</span>
+                <span class="rv-title">Recordings</span>
+                <span class="rv-spacer"></span>
+              </div>
+              <div class="rv-empty">
+                <div class="rv-empty-icon">▶</div>
+                <p class="rv-empty-title">No recordings yet.</p>
+                <p class="rv-empty-sub">Go back and record a vehicle walk-around.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">savedRecordings: []</span><br/>
+          Empty state
+        </p>
+      </div>
+
+      <!-- With recordings -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="s-review">
+              <div class="rv-header">
+                <span class="rv-back">‹ Back</span>
+                <span class="rv-title">Recordings</span>
+                <span class="rv-spacer"></span>
+              </div>
+              <div class="rv-list">
+                <!-- Item 1 -->
+                <div class="rv-item">
+                  <div class="rv-thumb">▶</div>
+                  <div class="rv-info">
+                    <p class="rv-id">rec_1732233600_a3f9</p>
+                    <p class="rv-meta">11/22/2026, 09:00 AM · 0:42</p>
+                    <p class="rv-path">/files/rec_1732233600.json</p>
+                  </div>
+                </div>
+                <!-- Item 2 -->
+                <div class="rv-item">
+                  <div class="rv-thumb">▶</div>
+                  <div class="rv-info">
+                    <p class="rv-id">rec_1732237200_b7c1</p>
+                    <p class="rv-meta">11/22/2026, 10:00 AM · 1:08</p>
+                    <p class="rv-path">/files/rec_1732237200.json</p>
+                  </div>
+                </div>
+                <!-- Item 3 -->
+                <div class="rv-item">
+                  <div class="rv-thumb">▶</div>
+                  <div class="rv-info">
+                    <p class="rv-id">rec_1732240800_e2d4</p>
+                    <p class="rv-meta">11/22/2026, 11:00 AM · 0:55</p>
+                    <p class="rv-path">/files/rec_1732240800.json</p>
+                  </div>
+                </div>
+                <!-- Item 4 (partial) -->
+                <div class="rv-item">
+                  <div class="rv-thumb">▶</div>
+                  <div class="rv-info">
+                    <p class="rv-id">rec_1732244400_f1a8</p>
+                    <p class="rv-meta">11/22/2026, 12:00 PM · 0:33</p>
+                    <p class="rv-path">/files/rec_1732244400.json</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-label">
+          <span class="phone-state">savedRecordings: 4 items</span><br/>
+          FlatList with ID, timestamp, duration, sidecar path
+        </p>
+      </div>
+
+    </div>
+
+    <div class="callout callout-warn">
+      <strong>Style note:</strong> Entire dark palette (<code>#0a0a0a</code>, <code>#161616</code>, <code>#1a1a1a</code>,
+      <code>#555</code>, <code>#333</code>) is hardcoded. These dark surface colors should be added to <code>Colors</code>
+      or handled via a camera/dark-mode variant. No <code>TextStyle</code>, <code>Spacing</code>, or <code>Radius</code>
+      tokens used.
+    </div>
+  </section>
+
+  <hr class="div" />
+
+  <!-- ═══ 5. STATUS BANNER COMPONENT ═══════════════════════════ -->
+  <section class="section">
+    <p class="section-eyebrow">05 · shared component</p>
+    <h2 class="section-title">StatusBanner</h2>
+    <p class="section-desc">
+      The only component that correctly uses the design system tokens throughout.
+      Three variants driven by <code style="font-family:monospace;font-size:12px;color:#0EA5E9">BannerVariant</code> from <code style="font-family:monospace;font-size:12px;color:#0EA5E9">tokens.ts</code>.
+    </p>
+
+    <div class="component-card">
+      <p class="component-label">StatusBanner — variant examples</p>
+
+      <div class="banner banner-success">
+        <div class="b-dot"></div>
+        <span class="b-text">Vehicle detected and locked — ready to record.</span>
+        <span class="b-dismiss">✕</span>
+      </div>
+
+      <div class="banner banner-warning">
+        <div class="b-dot"></div>
+        <span class="b-text">High vibration detected — stabilize the device before recording.</span>
+        <span class="b-dismiss">✕</span>
+      </div>
+
+      <div class="banner banner-danger">
+        <div class="b-dot"></div>
+        <span class="b-text">Recording failed — insufficient storage space.</span>
+        <span class="b-dismiss">✕</span>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Well-formed:</strong> Uses <code>BannerVariant</code>, <code>TextStyle.bannerText</code>,
+      <code>Spacing.sm / .md / .xs</code>, <code>Radius.md / .full</code>. This is the reference pattern
+      all other components should follow.
+    </div>
+  </section>
+
+  <hr class="div" />
+
+  <!-- ═══ 6. DESIGN TOKENS REFERENCE ═══════════════════════════ -->
+  <section class="section">
+    <p class="section-eyebrow">06 · design system</p>
+    <h2 class="section-title">Token Reference</h2>
+    <p class="section-desc">All tokens live in <code style="font-family:monospace;font-size:12px;color:#0EA5E9">src/shared/ui/tokens.ts</code>. Never hardcode values in components.</p>
+
+    <div class="tokens-grid">
+
+      <!-- Light UI colors -->
+      <div class="token-card">
+        <p class="token-card-title">UI Colors — Light (Chalk B)</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:#FAFAFA;border-color:#333;"></div><p class="swatch-name">canvas</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#FFFFFF;border-color:#333;"></div><p class="swatch-name">surface</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#EBEBEB;"></div><p class="swatch-name">border</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#111111;"></div><p class="swatch-name">textPrimary</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#707070;"></div><p class="swatch-name">textSecondary</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#C0C0C0;"></div><p class="swatch-name">textMuted</p></div>
+        </div>
+      </div>
+
+      <!-- Accent -->
+      <div class="token-card">
+        <p class="token-card-title">Accent — Sky Blue</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:#E0F2FE;"></div><p class="swatch-name">accentLight</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#0EA5E9;"></div><p class="swatch-name">accent</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#0284C7;"></div><p class="swatch-name">accentDark</p></div>
+        </div>
+      </div>
+
+      <!-- Status -->
+      <div class="token-card">
+        <p class="token-card-title">Status — Success</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:#F0FDF4;"></div><p class="swatch-name">successLight</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#BBF7D0;"></div><p class="swatch-name">successBorder</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#10B981;"></div><p class="swatch-name">success</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#15803D;"></div><p class="swatch-name">successText</p></div>
+        </div>
+      </div>
+
+      <div class="token-card">
+        <p class="token-card-title">Status — Warning</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:#FFFBEB;"></div><p class="swatch-name">warningLight</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#FDE68A;"></div><p class="swatch-name">warningBorder</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#F59E0B;"></div><p class="swatch-name">warning</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#92400E;"></div><p class="swatch-name">warningText</p></div>
+        </div>
+      </div>
+
+      <div class="token-card">
+        <p class="token-card-title">Status — Danger</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:#FFF1F2;"></div><p class="swatch-name">dangerLight</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#FECDD3;"></div><p class="swatch-name">dangerBorder</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#F43F5E;"></div><p class="swatch-name">danger</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#BE123C;"></div><p class="swatch-name">dangerText</p></div>
+        </div>
+      </div>
+
+      <!-- Camera HUD (not yet in tokens) -->
+      <div class="token-card">
+        <p class="token-card-title">Camera HUD — Hardcoded (not in tokens yet)</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:#00ff88;"></div><p class="swatch-name">hudLocked</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#ffb340;"></div><p class="swatch-name">hudWarning</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#ff3b30;"></div><p class="swatch-name">hudAlert</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#ff6b35;"></div><p class="swatch-name">hudTilted</p></div>
+        </div>
+      </div>
+
+      <!-- Camera dark surfaces (not in tokens) -->
+      <div class="token-card">
+        <p class="token-card-title">Dark Surfaces — Hardcoded (not in tokens yet)</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:#0a0a0a;"></div><p class="swatch-name">darkCanvas</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#161616;"></div><p class="swatch-name">darkSurface</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#1a1a1a;"></div><p class="swatch-name">darkBorder</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:#222222;"></div><p class="swatch-name">darkRaised</p></div>
+        </div>
+      </div>
+
+      <!-- Overlay colors (in tokens) -->
+      <div class="token-card">
+        <p class="token-card-title">Overlays (in tokens)</p>
+        <div class="swatches">
+          <div class="swatch"><div class="swatch-box" style="background:rgba(0,0,0,0.5);border-color:#333;"></div><p class="swatch-name">overlayDark</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:rgba(0,0,0,0.3);border-color:#333;"></div><p class="swatch-name">overlayMedium</p></div>
+          <div class="swatch"><div class="swatch-box" style="background:rgba(255,255,255,0.9);border-color:#333;"></div><p class="swatch-name">overlayLight</p></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Typography -->
+    <div style="margin-top:36px;">
+      <div class="token-card" style="max-width:580px;">
+        <p class="token-card-title">Typography — DM Sans + DM Mono</p>
+        <div class="type-rows" style="margin-top:4px;">
+          <div class="type-row">
+            <span class="type-key">displayLogo</span>
+            <span class="type-val t-display">touring</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">heading1</span>
+            <span class="type-val t-h1">Vehicle Capture</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">heading2</span>
+            <span class="type-val t-h2">Start Recording</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">heading3</span>
+            <span class="type-val t-h3">Session Details</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">bodyLarge</span>
+            <span class="type-val t-body-lg">Align the vehicle in frame before recording.</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">body</span>
+            <span class="type-val t-body">Touring needs camera access to capture photographs.</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">label</span>
+            <span class="type-val t-label" style="color:#C0C0C0;">Stability</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">ctaLarge</span>
+            <span class="type-val t-cta-lg">START RECORDING</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">mono</span>
+            <span class="type-val t-mono" style="color:#888;">rec_1732233600_a3f9</span>
+          </div>
+          <div class="type-row">
+            <span class="type-key">bannerText</span>
+            <span class="type-val t-banner" style="color:#15803D;">Vehicle detected and locked — ready to record.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <hr class="div" />
+
+  <!-- ═══ 7. REFACTOR SUMMARY ═══════════════════════════════════ -->
+  <section class="section">
+    <p class="section-eyebrow">07 · refactor plan</p>
+    <h2 class="section-title">What needs to change</h2>
+    <p class="section-desc">
+      Summary of token violations found across all components.
+      Green = already correct. Red = needs migration.
+    </p>
+
+    <div style="display:flex;flex-direction:column;gap:10px;max-width:720px;">
+
+      <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:20px;display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;align-items:center;">
+        <span style="font-family:'DM Mono',monospace;font-size:9px;color:#444;letter-spacing:1px;text-transform:uppercase;">Component</span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;color:#444;letter-spacing:1px;text-transform:uppercase;">Issues</span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;color:#444;letter-spacing:1px;text-transform:uppercase;">Priority</span>
+      </div>
+
+      <!-- StatusBanner -->
+      <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:16px 20px;display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;align-items:center;">
+        <span style="font-family:'DM Mono',monospace;font-size:11px;color:#0EA5E9;">StatusBanner</span>
+        <span style="font-size:12px;color:#15803D;">✓ Fully uses tokens</span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;background:#1a2e1a;color:#15803D;border-radius:4px;padding:3px 8px;display:inline-block;">DONE</span>
+      </div>
+
+      <!-- CameraScreen -->
+      <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:16px 20px;display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;align-items:start;">
+        <span style="font-family:'DM Mono',monospace;font-size:11px;color:#0EA5E9;">CameraScreen</span>
+        <span style="font-size:12px;color:#707070;line-height:1.6;">Raw <code style="font-family:monospace;font-size:10px;color:#F43F5E">'#000'</code>, <code style="font-family:monospace;font-size:10px;color:#F43F5E">'#fff'</code> — no font tokens</span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;background:#2a1e0e;color:#F59E0B;border-radius:4px;padding:3px 8px;display:inline-block;">LOW</span>
+      </div>
+
+      <!-- PermissionGate -->
+      <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:16px 20px;display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;align-items:start;">
+        <span style="font-family:'DM Mono',monospace;font-size:11px;color:#0EA5E9;">PermissionGate</span>
+        <span style="font-size:12px;color:#707070;line-height:1.6;">Raw colors, spacing, font sizes, <code style="font-family:monospace;font-size:10px;color:#F43F5E">fontWeight: '700'</code></span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;background:#2a1e0e;color:#F59E0B;border-radius:4px;padding:3px 8px;display:inline-block;">MEDIUM</span>
+      </div>
+
+      <!-- RecordScreen -->
+      <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:16px 20px;display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;align-items:start;">
+        <span style="font-family:'DM Mono',monospace;font-size:11px;color:#0EA5E9;">RecordScreen</span>
+        <span style="font-size:12px;color:#707070;line-height:1.6;">HUD colors inline (<code style="font-family:monospace;font-size:10px;color:#F43F5E">#ff3b30</code>, <code style="font-family:monospace;font-size:10px;color:#F43F5E">#ffb340</code>), raw spacing, raw border radii, raw font weights</span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;background:#2d1a1a;color:#F43F5E;border-radius:4px;padding:3px 8px;display:inline-block;">HIGH</span>
+      </div>
+
+      <!-- RecordingOverlay -->
+      <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:16px 20px;display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;align-items:start;">
+        <span style="font-family:'DM Mono',monospace;font-size:11px;color:#0EA5E9;">RecordingOverlay</span>
+        <span style="font-size:12px;color:#707070;line-height:1.6;">All Skia colors inline — needs <code style="font-family:monospace;font-size:10px;color:#F43F5E">Colors.hud*</code> tokens added first</span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;background:#2d1a1a;color:#F43F5E;border-radius:4px;padding:3px 8px;display:inline-block;">HIGH</span>
+      </div>
+
+      <!-- ReviewScreen -->
+      <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:16px 20px;display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;align-items:start;">
+        <span style="font-family:'DM Mono',monospace;font-size:11px;color:#0EA5E9;">ReviewScreen</span>
+        <span style="font-size:12px;color:#707070;line-height:1.6;">Entire dark palette hardcoded — needs dark surface tokens added to <code style="font-family:monospace;font-size:10px;color:#F43F5E">Colors</code></span>
+        <span style="font-family:'DM Mono',monospace;font-size:9px;background:#2d1a1a;color:#F43F5E;border-radius:4px;padding:3px 8px;display:inline-block;">HIGH</span>
+      </div>
+
+    </div>
+
+    <div class="callout" style="margin-top:24px;">
+      <strong>Recommended first step:</strong> Add <code>Colors.darkCanvas</code>, <code>Colors.darkSurface</code>,
+      <code>Colors.darkBorder</code>, <code>Colors.hudLocked</code>, <code>Colors.hudWarning</code>, <code>Colors.hudAlert</code>
+      and <code>Colors.hudTilted</code> to <code>tokens.ts</code>.
+      Then migrate all components to use those keys + <code>TextStyle</code>, <code>Spacing</code>, <code>Radius</code>.
+    </div>
+
+  </section>
+
+  <footer style="border-top:1px solid #161616;padding-top:32px;text-align:center;">
+    <p style="font-family:'DM Mono',monospace;font-size:9px;color:#2a2a2a;letter-spacing:2px;">
+      touring · screen review · 2026-11-22 · generated by claude code
+    </p>
+  </footer>
+
+</body>
+</html>
