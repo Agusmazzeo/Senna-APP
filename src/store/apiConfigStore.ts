@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { storage } from '@shared/native-config/storage';
+import { Config } from '../../environments';
 
 const mmkvStorage = {
   getItem: (name: string) => {
@@ -23,8 +24,8 @@ interface ApiConfigState {
   resetToDefaults: () => void;
 }
 
-const DEFAULT_SENNA_API_URL = 'http://localhost:8080';
-const DEFAULT_CATALOG_API_URL = 'http://localhost:8000/graphql';
+const DEFAULT_SENNA_API_URL = Config.apiBaseUrl;
+const DEFAULT_CATALOG_API_URL = Config.catalogBaseUrl;
 
 export const useApiConfigStore = create<ApiConfigState>()(
   persist(
@@ -40,7 +41,7 @@ export const useApiConfigStore = create<ApiConfigState>()(
         }),
     }),
     {
-      name: 'api-config-v3',
+      name: 'api-config-v6',
       storage: createJSONStorage(() => mmkvStorage),
     },
   ),

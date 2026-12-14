@@ -25,7 +25,7 @@ run:
 	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
 	$(ADB) -s $(DEVICE) reverse tcp:8000 tcp:8000
 	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
-	$(HOME)/.nvm/versions/node/v22.15.0/bin/node \
+	EXPO_PUBLIC_APP_ENV=development $(HOME)/.nvm/versions/node/v22.15.0/bin/node \
 		$(HOME)/.nvm/versions/node/v22.15.0/bin/npx expo start --host localhost
 
 # Metro in background + JS-only logcat in foreground.
@@ -36,7 +36,7 @@ run-debug:
 	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
 	$(ADB) -s $(DEVICE) reverse tcp:8000 tcp:8000
 	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
-	$(HOME)/.nvm/versions/node/v22.15.0/bin/node \
+	EXPO_PUBLIC_APP_ENV=development $(HOME)/.nvm/versions/node/v22.15.0/bin/node \
 		$(HOME)/.nvm/versions/node/v22.15.0/bin/npx expo start --host localhost & \
 	$(ADB) -s $(DEVICE) logcat -v time | grep --line-buffered -E "$(JS_ERRORS)" \
 		| grep --line-buffered -v "CamX\|ChiX\|Unihal\|CameraService\|CameraDevice\|IQMod\|SemWifi\|CameraManager"
@@ -55,15 +55,15 @@ build:
 
 # Debug build against development env URLs (Metro session, remote APIs)
 build-debug-dev:
-	APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE)
+	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE)
 
 # Development build — remote dev server URLs baked in, no Metro needed
 build-dev:
-	APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
+	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
 
 # Release build — bundles JS into APK with development env URLs, no Metro needed
 build-release:
-	APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
+	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
 
 # Same as watch but also shows last 50 buffered lines before tailing
 logs:

@@ -7,7 +7,7 @@ const configs: Record<string, Environment> = {
   development,
 };
 
-const appEnv = process.env.APP_ENV ?? 'local';
+const appEnv = process.env.EXPO_PUBLIC_APP_ENV ?? 'local';
 
 if (__DEV__) {
   console.log(`[Senna] Environment: ${appEnv}`);
