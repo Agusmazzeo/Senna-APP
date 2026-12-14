@@ -51,7 +51,7 @@ watch:
 
 # Full native rebuild + install debug (run once after adding native deps)
 build:
-	$(NODE) $(NPX) expo run:android --device $(DEVICE)
+	APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE)
 
 # Development build — remote dev server URLs baked in, no Metro needed
 build-dev:
