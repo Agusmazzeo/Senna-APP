@@ -57,9 +57,9 @@ build:
 build-dev:
 	APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
 
-# Release build — bundles JS into APK, no Metro needed, phone can be disconnected
+# Release build — bundles JS into APK with development env URLs, no Metro needed
 build-release:
-	$(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
+	APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE) --variant release
 
 # Same as watch but also shows last 50 buffered lines before tailing
 logs:
