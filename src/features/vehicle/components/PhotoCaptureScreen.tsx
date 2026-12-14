@@ -3,28 +3,32 @@ import { StyleSheet, View, Text, TouchableOpacity, Linking } from 'react-native'
 import { Camera, useCameraPermission } from 'react-native-vision-camera';
 import { useCameraDevice } from '@features/camera/hooks/useCameraDevice';
 import { useCameraFormat } from '@features/camera/hooks/useCameraFormat';
-import { useHorizonLevel } from '@features/camera/hooks/useHorizonLevel';
 import { useCameraStore, useCaptureSessionStore } from '@store/index';
 import { Colors, FontFamily } from '@shared/ui';
 import { router } from 'expo-router';
 import { ShotGuideOverlay } from './ShotGuideOverlay';
 import { ShotSuccessOverlay } from './ShotSuccessOverlay';
 import { QualityAlertSheet } from './QualityAlertSheet';
+import { CameraSettingsSheet } from './CameraSettingsSheet';
 
 export function PhotoCaptureScreen() {
   const { hasPermission, requestPermission } = useCameraPermission();
   const cameraRef = useRef<Camera>(null);
   const device = useCameraDevice();
   const format = useCameraFormat(device);
+
   const flashMode = useCameraStore((s) => s.flashMode);
-  const { roll } = useHorizonLevel();
+  const zoom = useCameraStore((s) => s.zoom);
+  const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
 
   const slug = useCaptureSessionStore((s) => s.activeShotlistItemSlug);
+  const description = useCaptureSessionStore((s) => s.activeItemDescription);
   const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
   const setCapturedPhoto = useCaptureSessionStore((s) => s.setCapturedPhoto);
 
   const [taking, setTaking] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [pendingPhotoPath, setPendingPhotoPath] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
   const [showQuality, setShowQuality] = useState(false);
 
   useEffect(() => {
@@ -38,16 +42,22 @@ export function PhotoCaptureScreen() {
     setTaking(true);
     try {
       const photo = await cameraRef.current.takePhoto({ flash: flashMode });
-      setCapturedPhoto(slug, photo.path);
-      setShowSuccess(true);
+      setPendingPhotoPath(photo.path);
     } catch (err) {
       console.error('[PhotoCapture] takePhoto failed:', err);
       setTaking(false);
     }
-  }, [slug, flashMode, taking, setCapturedPhoto]);
+  }, [slug, flashMode, taking]);
 
-  function handleSuccessDone() {
-    setShowSuccess(false);
+  function handleRetake() {
+    setPendingPhotoPath(null);
+    setTaking(false);
+  }
+
+  function handleKeep() {
+    if (slug == null || pendingPhotoPath == null) return;
+    setCapturedPhoto(slug, pendingPhotoPath);
+    setPendingPhotoPath(null);
     setTaking(false);
     router.back();
   }
@@ -92,17 +102,20 @@ export function PhotoCaptureScreen() {
         style={StyleSheet.absoluteFill}
         device={device}
         {...(format != null && { format })}
-        isActive={true}
+        isActive={pendingPhotoPath == null && !showSettings}
         photo={true}
         torch={flashMode === 'on' ? 'on' : 'off'}
+        zoom={zoom}
+        exposure={exposureCompensation}
         enableZoomGesture={false}
       />
 
       <ShotGuideOverlay
         shotName={slug}
-        roll={roll.value}
         progressDots={{ done: capturedCount, total: 18 }}
+        description={description}
         onClose={() => router.back()}
+        onSettingsPress={() => setShowSettings(true)}
       />
 
       {/* Shutter bar */}
@@ -123,18 +136,27 @@ export function PhotoCaptureScreen() {
         </View>
       </View>
 
+      {/* Photo preview — user confirms or retakes */}
       <ShotSuccessOverlay
-        visible={showSuccess}
+        visible={pendingPhotoPath != null}
+        photoPath={pendingPhotoPath}
         shotName={slug}
-        capturedCount={capturedCount}
+        capturedCount={capturedCount + 1}
         total={18}
-        onDone={handleSuccessDone}
+        onRetake={handleRetake}
+        onDone={handleKeep}
       />
 
       <QualityAlertSheet
         visible={showQuality}
         onRetry={() => { setShowQuality(false); setTaking(false); }}
-        onKeep={() => { setShowQuality(false); handleSuccessDone(); }}
+        onKeep={() => { setShowQuality(false); handleKeep(); }}
+      />
+
+      {/* Camera settings sheet */}
+      <CameraSettingsSheet
+        visible={showSettings}
+        onClose={() => setShowSettings(false)}
       />
     </View>
   );
