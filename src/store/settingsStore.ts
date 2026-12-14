@@ -11,6 +11,12 @@ interface SettingsState {
   setShowSilhouette: (v: boolean) => void;
   setShowHorizonLevel: (v: boolean) => void;
   setHapticFeedback: (v: boolean) => void;
+  hdrMode: boolean;
+  autoUpload: boolean;
+  wifiOnly: boolean;
+  setHdrMode: (v: boolean) => void;
+  setAutoUpload: (v: boolean) => void;
+  setWifiOnly: (v: boolean) => void;
 }
 
 const mmkvStorage = {
@@ -26,6 +32,12 @@ export const useSettingsStore = create<SettingsState>()(
       showSilhouette: true,
       showHorizonLevel: true,
       hapticFeedback: true,
+      hdrMode: false,
+      autoUpload: true,
+      wifiOnly: true,
+      setHdrMode: (v) => set({ hdrMode: v }),
+      setAutoUpload: (v) => set({ autoUpload: v }),
+      setWifiOnly: (v) => set({ wifiOnly: v }),
       setShowGrid: (v) => set({ showGrid: v }),
       setShowSilhouette: (v) => set({ showSilhouette: v }),
       setShowHorizonLevel: (v) => set({ showHorizonLevel: v }),

@@ -146,7 +146,10 @@ export function VehicleDetailScreen() {
   }
 
   function handleViewFeatures() {
-    router.push({ pathname: '/(app)/vehicle-features', params: { id } });
+    router.push({
+      pathname: '/(app)/vehicle-features',
+      params: { id, features: JSON.stringify(features) },
+    });
   }
 
   // ── Thumbnail data ─────────────────────────────────────────────────────────
@@ -179,7 +182,7 @@ export function VehicleDetailScreen() {
           ) : null}
           {vehicle.licensePlate ? (
             <View style={styles.heroPlateWrap}>
-              <LicensePlate plate={vehicle.licensePlate} compact />
+              <LicensePlate plate={vehicle.licensePlate} mini />
             </View>
           ) : vehicle.chassisNumber ? (
             <Text style={styles.heroVin}>{vehicle.chassisNumber}</Text>

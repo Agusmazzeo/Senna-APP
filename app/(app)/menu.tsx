@@ -1,26 +1,55 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  FlatList, SafeAreaView, ActivityIndicator,
+  FlatList, TextInput, ActivityIndicator,
 } from 'react-native';
-import { router, useFocusEffect, type Href } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useFocusEffect } from 'expo-router';
 import { useVehicleStore } from '@store/index';
 import { useAuthStore } from '@store/index';
-import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
+import {
+  Colors, TextStyle, Spacing, Radius, Shadow, FontFamily,
+  BottomNav, FilterTabs, SkeletonRow, StatusPill,
+} from '@shared/ui';
 import type { SavedVehicle } from '@features/vehicle/types';
-import { LicensePlate } from '@features/vehicle/components/LicensePlate';
 
-function VehicleCard({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () => void }) {
-  const title = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ');
+function getVehicleStatus(_vehicle: SavedVehicle): 'completed' | 'in_progress' | 'pending' {
+  return 'pending';
+}
+
+const TABS = ['Todos', 'En progreso', 'Completados', 'Pendientes'];
+const TAB_STATUS: Record<string, string> = {
+  'En progreso': 'in_progress',
+  'Completados': 'completed',
+  'Pendientes': 'pending',
+};
+
+const STATUS_BAR_COLOR: Record<string, string> = {
+  completed: Colors.success,
+  in_progress: Colors.warning,
+  pending: Colors.textMuted,
+};
+
+function VehicleRow({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () => void }) {
+  const status = getVehicleStatus(vehicle);
+  const title = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Vehículo';
+  const vin = vehicle.chassisNumber ?? vehicle.licensePlate ?? '';
+  const barColor = STATUS_BAR_COLOR[status];
+  const dateStr = new Date(vehicle.createdAt).toLocaleDateString('es-AR', {
+    day: '2-digit', month: '2-digit', year: '2-digit',
+  });
+
   return (
-    <TouchableOpacity style={styles.vehicleCard} onPress={onPress} activeOpacity={0.7}>
-      <View style={styles.vehicleCardBody}>
-        <Text style={styles.vehicleTitle} numberOfLines={1}>{title || 'Vehículo sin nombre'}</Text>
-        {vehicle.color ? <Text style={styles.vehicleDetail}>{vehicle.color}</Text> : null}
+    <TouchableOpacity style={rowStyles.row} onPress={onPress} activeOpacity={0.7}>
+      <View style={[rowStyles.bar, { backgroundColor: barColor }]} />
+      <View style={rowStyles.info}>
+        <Text style={rowStyles.name} numberOfLines={1}>{title}</Text>
+        <Text style={rowStyles.vin}>{vin}</Text>
+        <StatusPill status={status} />
       </View>
-      <View style={styles.vehicleRight}>
-        {vehicle.licensePlate ? <LicensePlate plate={vehicle.licensePlate} mini /> : null}
-        <Text style={styles.vehicleChevron}>›</Text>
+      <View style={rowStyles.right}>
+        <Text style={rowStyles.shots}>0 / 18</Text>
+        <Text style={rowStyles.date}>{dateStr}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -28,11 +57,15 @@ function VehicleCard({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () 
 
 function EmptyVehicles() {
   return (
-    <View style={styles.emptyContainer}>
-      <Text style={styles.emptyIcon}>◎</Text>
-      <Text style={styles.emptyTitle}>Sin vehículos</Text>
-      <Text style={styles.emptySubtitle}>
-        Todavía no hay vehículos registrados.{'\n'}Presioná "+" para agregar uno.
+    <View style={emptyStyles.wrap}>
+      <View style={emptyStyles.card}>
+        <SkeletonRow opacity={0.45} />
+        <SkeletonRow opacity={0.28} />
+        <SkeletonRow opacity={0.14} />
+      </View>
+      <Text style={emptyStyles.title}>Sin vehículos asignados</Text>
+      <Text style={emptyStyles.desc}>
+        Aún no tienes vehículos en la cola de hoy. Añade uno manualmente o espera a que el coordinador los asigne.
       </Text>
     </View>
   );
@@ -42,178 +75,181 @@ export default function MenuScreen() {
   const savedVehicles = useVehicleStore((s) => s.savedVehicles);
   const fetchFromApi = useVehicleStore((s) => s.fetchFromApi);
   const isFetching = useVehicleStore((s) => s.isFetching);
+
   useFocusEffect(
     useCallback(() => {
       fetchFromApi();
     }, [fetchFromApi]),
   );
 
+  const [activeTab, setActiveTab] = useState('Todos');
+  const [search, setSearch] = useState('');
+
+  const filtered = savedVehicles.filter((v) => {
+    const matchesTab = activeTab === 'Todos' || getVehicleStatus(v) === TAB_STATUS[activeTab];
+    const q = search.toLowerCase();
+    const matchesSearch =
+      !q ||
+      [v.make, v.model, v.chassisNumber, v.licensePlate].some((f) =>
+        f?.toLowerCase().includes(q),
+      );
+    return matchesTab && matchesSearch;
+  });
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.container}>
-
-        {/* Top header row */}
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.appName}>SENNA</Text>
-            <Text style={styles.appTagline}>CAPTURA DE VEHÍCULOS</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.profileBtn}
-            onPress={() => router.push('/(app)/profile')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.profileBtnText}>◉</Text>
-          </TouchableOpacity>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.logo}>
+          Sen<Text style={styles.logoAccent}>na</Text>
+        </Text>
+        <View style={styles.studioPill}>
+          <Text style={styles.studioText}>Estudio B</Text>
         </View>
-
-        {/* Section header */}
-        <View style={styles.sectionHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-            <Text style={styles.sectionLabel}>MIS VEHÍCULOS</Text>
-            {isFetching && <ActivityIndicator size="small" color={Colors.accent} />}
-          </View>
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => router.push('/(app)/create-vehicle')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.addBtnText}>+</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Vehicle list */}
-        <FlatList
-          data={savedVehicles}
-          keyExtractor={(v) => v.id}
-          renderItem={({ item }) => (
-            <VehicleCard
-              vehicle={item}
-              onPress={() =>
-                router.push({ pathname: '/(app)/vehicle-detail', params: { id: item.id } })
-              }
-            />
-          )}
-          ListEmptyComponent={<EmptyVehicles />}
-          contentContainerStyle={styles.listContent}
-          style={styles.list}
-          showsVerticalScrollIndicator={false}
-        />
-
-        <Text style={styles.version}>PoC v0.1.0</Text>
-
-        <TouchableOpacity
-          style={styles.settingsBtn}
-          onPress={() => router.push('/(app)/api-settings' as Href)}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.settingsBtnText}>⚙ API Settings</Text>
-          <Text style={styles.settingsBtnSubtext}>Configure server endpoints</Text>
-        </TouchableOpacity>
-
-
       </View>
+
+      {/* Search */}
+      <View style={styles.searchWrap}>
+        <TextInput
+          style={styles.search}
+          placeholder="Buscar por VIN o modelo…"
+          placeholderTextColor={Colors.textMuted}
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {isFetching && (
+          <ActivityIndicator
+            size="small"
+            color={Colors.accent}
+            style={styles.searchSpinner}
+          />
+        )}
+      </View>
+
+      {/* Filter tabs */}
+      <FilterTabs tabs={TABS} active={activeTab} onChange={setActiveTab} />
+
+      {/* Vehicle list */}
+      <FlatList
+        data={filtered}
+        keyExtractor={(v) => v.id}
+        renderItem={({ item }) => (
+          <VehicleRow
+            vehicle={item}
+            onPress={() =>
+              router.push({ pathname: '/(app)/vehicle-detail', params: { id: item.id } })
+            }
+          />
+        )}
+        ListEmptyComponent={<EmptyVehicles />}
+        contentContainerStyle={styles.listContent}
+        style={styles.list}
+        showsVerticalScrollIndicator={false}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+      />
+
+      {/* CTA */}
+      <View style={styles.ctaWrap}>
+        <TouchableOpacity
+          style={styles.ctaBtn}
+          onPress={() => router.push('/(app)/create-vehicle')}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.ctaBtnText}>+ Nuevo vehículo</Text>
+        </TouchableOpacity>
+      </View>
+
+      <BottomNav active="vehicles" />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.canvas },
-  container: {
-    flex: 1,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.base,
+    paddingVertical: Spacing.base,
   },
-
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.xl,
+  logo: {
+    fontFamily: FontFamily.sansExtraBold,
+    fontSize: 24,
+    letterSpacing: -0.5,
+    color: Colors.textPrimary,
   },
-  appName: { ...TextStyle.displayLogo, color: Colors.textPrimary },
-  appTagline: { ...TextStyle.tagline, color: Colors.textMuted, marginTop: Spacing.xs },
-  profileBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: Spacing.xs,
-    ...Shadow.sm,
-  },
-  profileBtnText: { fontSize: 20, color: Colors.accent },
-
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.sm,
-  },
-  sectionLabel: { ...TextStyle.label, color: Colors.textMuted },
-  addBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...Shadow.sm,
-  },
-  addBtnText: {
-    color: Colors.white,
-    fontSize: 22,
-    lineHeight: 26,
-    fontWeight: '300',
-    marginTop: -1,
-  },
-
-  list: { flex: 1 },
-  listContent: { paddingBottom: Spacing.base, flexGrow: 1 },
-
-  vehicleCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    padding: Spacing.base,
-    marginBottom: Spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    ...Shadow.card,
-  },
-  vehicleCardBody: { flex: 1 },
-  vehicleTitle: { ...TextStyle.cardTitle, color: Colors.textPrimary },
-  vehicleDetail: { ...TextStyle.bodySmall, color: Colors.textMuted, marginTop: 2 },
-  vehicleRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginLeft: Spacing.sm },
-  vehicleChevron: { fontSize: 22, color: Colors.textMuted },
-
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: Spacing['4xl'],
-    gap: Spacing.sm,
-  },
-  emptyIcon: { fontSize: 40, color: Colors.border },
-  emptyTitle: { ...TextStyle.heading3, color: Colors.textMuted },
-  emptySubtitle: { ...TextStyle.body, color: Colors.textMuted, textAlign: 'center', lineHeight: 22 },
-
-  version: { ...TextStyle.caption, color: Colors.border, textAlign: 'center', marginTop: Spacing.sm },
-
-  settingsBtn: {
-    paddingVertical: Spacing.sm,
+  logoAccent: { color: Colors.accent },
+  studioPill: {
+    backgroundColor: 'rgba(14,165,233,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(14,165,233,0.20)',
+    borderRadius: Radius.full,
     paddingHorizontal: Spacing.base,
-    marginTop: Spacing.sm,
-    borderRadius: Radius.md,
+    paddingVertical: 5,
+  },
+  studioText: { fontFamily: FontFamily.mono, fontSize: 11, color: Colors.accent, letterSpacing: 0.5 },
+  searchWrap: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.sm, position: 'relative' },
+  search: {
+    backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
-    backgroundColor: Colors.surface,
+    borderRadius: Radius.sm,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.base,
+    fontFamily: FontFamily.mono,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    ...Shadow.sm,
   },
-  settingsBtnText: { ...TextStyle.bodySmall, color: Colors.textSecondary },
-  settingsBtnSubtext: { ...TextStyle.caption, color: Colors.textMuted, marginTop: 2 },
+  searchSpinner: { position: 'absolute', right: Spacing['2xl'] + 8, top: 10 },
+  list: { flex: 1 },
+  listContent: { flexGrow: 1, paddingBottom: Spacing.sm },
+  separator: { height: 1, backgroundColor: Colors.border, marginLeft: Spacing.base + 4 },
+  ctaWrap: { paddingHorizontal: Spacing.xl, paddingVertical: Spacing.base },
+  ctaBtn: {
+    backgroundColor: Colors.accent,
+    borderRadius: Radius.lg,
+    paddingVertical: Spacing.base,
+    alignItems: 'center',
+    shadowColor: Colors.accent,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+  },
+  ctaBtnText: { fontFamily: FontFamily.sansBold, fontSize: 15, color: Colors.white },
+});
+
+const rowStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.base,
+    paddingHorizontal: Spacing.base,
+    backgroundColor: Colors.surface,
+    gap: Spacing.sm,
+  },
+  bar: { width: 4, height: 48, borderRadius: 2, flexShrink: 0 },
+  info: { flex: 1, gap: 3 },
+  name: { ...TextStyle.cardTitle, color: Colors.textPrimary },
+  vin: { ...TextStyle.monoSmall, color: Colors.textMuted },
+  right: { alignItems: 'flex-end', gap: 4 },
+  shots: { ...TextStyle.monoSmall, color: Colors.textSecondary },
+  date: { ...TextStyle.monoSmall, color: Colors.textMuted },
+});
+
+const emptyStyles = StyleSheet.create({
+  wrap: { flex: 1, padding: Spacing.xl, gap: Spacing.base },
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+    ...Shadow.sm,
+  },
+  title: { ...TextStyle.heading3, color: Colors.textPrimary, textAlign: 'center', marginTop: Spacing.base },
+  desc: { ...TextStyle.body, color: Colors.textSecondary, textAlign: 'center', lineHeight: 22 },
 });

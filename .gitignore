@@ -41,3 +41,5 @@ yarn-error.*
 /android
 /recordings
 /.claude
+/.agents
+/ai_docs

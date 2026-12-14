@@ -2,13 +2,11 @@ import React from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useVehicleStore } from '@store/index';
-import { Colors, TextStyle, Spacing, Radius } from '@shared/ui';
+import { Colors, TextStyle, Spacing } from '@shared/ui';
 
 export default function VehicleFeaturesScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const vehicle = useVehicleStore((s) => s.savedVehicles.find((v) => v.id === id));
-  const features = vehicle?.catalogConfig?.features ?? [];
+  const { features: featuresParam } = useLocalSearchParams<{ id: string; features: string }>();
+  const features: string[] = featuresParam ? (JSON.parse(featuresParam) as string[]) : [];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
