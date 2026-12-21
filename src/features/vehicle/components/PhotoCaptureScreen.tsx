@@ -122,6 +122,16 @@ export function PhotoCaptureScreen() {
         onSettingsPress={() => setShowSettings(true)}
       />
 
+      {captureError != null && (
+        <View style={styles.errorBannerWrap}>
+          <StatusBanner
+            variant="danger"
+            message={captureError}
+            onDismiss={() => setCaptureError(null)}
+          />
+        </View>
+      )}
+
       {/* Shutter bar */}
       <View style={styles.shutterBar}>
         <View style={styles.shutterLeft}>
@@ -189,6 +199,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center',
   },
   shutterBtnDisabled: { opacity: 0.4 },
+  errorBannerWrap: {
+    position: 'absolute',
+    top: 60,
+    left: Spacing.xl,
+    right: Spacing.xl,
+    zIndex: ZIndex.overlay,
+  },
   shutterInner: {
     width: 58, height: 58, borderRadius: 29,
     backgroundColor: Colors.white,
