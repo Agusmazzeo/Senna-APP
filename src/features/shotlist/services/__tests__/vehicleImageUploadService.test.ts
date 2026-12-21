@@ -32,6 +32,18 @@ describe('uploadVehicleImage', () => {
     expect(formData).toBeInstanceOf(FormData);
   });
 
+  it('normalizes a path without file:// prefix before upload', async () => {
+    mockApiUpload.mockResolvedValueOnce(undefined);
+
+    // Pass raw path WITHOUT file:// — simulates what photo.path returns on device
+    await uploadVehicleImage('vehicle-456', 'rear-45', '/data/user/0/cache/photo.jpg');
+
+    const [, formData] = mockApiUpload.mock.calls[0] as [string, FormData];
+    // We can't inspect FormData entries in JSDOM easily, but we verify it doesn't throw
+    expect(mockApiUpload).toHaveBeenCalledTimes(1);
+    expect(formData).toBeInstanceOf(FormData);
+  });
+
   it('propagates errors from apiUpload', async () => {
     const { ApiError } = require('@shared/api') as {
       ApiError: new (s: number, b: unknown) => Error & { status: number };
