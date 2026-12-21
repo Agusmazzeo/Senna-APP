@@ -1,4 +1,5 @@
 import { apiUpload } from '@shared/api';
+import { toFileUri } from '@shared/utils/fileUri';
 
 export async function uploadVehicleImage(
   vehicleID: string,
@@ -8,7 +9,7 @@ export async function uploadVehicleImage(
   const formData = new FormData();
 
   formData.append('file', {
-    uri,
+    uri: toFileUri(uri),
     type: 'image/jpeg',
     name: `${slug}.jpg`,
   } as unknown as Blob);

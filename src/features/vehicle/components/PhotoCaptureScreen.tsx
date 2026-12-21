@@ -4,7 +4,8 @@ import { Camera, useCameraPermission } from 'react-native-vision-camera';
 import { useCameraDevice } from '@features/camera/hooks/useCameraDevice';
 import { useCameraFormat } from '@features/camera/hooks/useCameraFormat';
 import { useCameraStore, useCaptureSessionStore } from '@store/index';
-import { Colors, FontFamily } from '@shared/ui';
+import { Colors, FontFamily, Spacing, StatusBanner, ZIndex } from '@shared/ui';
+import { toFileUri } from '@shared/utils/fileUri';
 import { router } from 'expo-router';
 import { ShotGuideOverlay } from './ShotGuideOverlay';
 import { ShotSuccessOverlay } from './ShotSuccessOverlay';
@@ -30,6 +31,7 @@ export function PhotoCaptureScreen() {
   const [pendingPhotoPath, setPendingPhotoPath] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showQuality, setShowQuality] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!hasPermission) requestPermission();
@@ -40,11 +42,13 @@ export function PhotoCaptureScreen() {
   const handleShutter = useCallback(async () => {
     if (cameraRef.current == null || slug == null || taking) return;
     setTaking(true);
+    setCaptureError(null);
     try {
       const photo = await cameraRef.current.takePhoto({ flash: flashMode });
       setPendingPhotoPath(photo.path);
     } catch (err) {
       console.error('[PhotoCapture] takePhoto failed:', err);
+      setCaptureError('No se pudo tomar la foto. Intenta de nuevo.');
       setTaking(false);
     }
   }, [slug, flashMode, taking]);
@@ -56,7 +60,7 @@ export function PhotoCaptureScreen() {
 
   function handleKeep() {
     if (slug == null || pendingPhotoPath == null) return;
-    setCapturedPhoto(slug, pendingPhotoPath);
+    setCapturedPhoto(slug, toFileUri(pendingPhotoPath));
     setPendingPhotoPath(null);
     setTaking(false);
     router.back();

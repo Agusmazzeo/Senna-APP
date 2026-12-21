@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { useCaptureSessionStore } from '@store/index';
 import { useShotlist } from '@features/shotlist/hooks/useShotlist';
 import { Colors, TextStyle, Spacing, Radius, Shadow, FontFamily } from '@shared/ui';
+import { toFileUri } from '@shared/utils/fileUri';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -47,7 +48,7 @@ export default function SessionReviewScreen() {
         <View style={styles.photoWrap}>
           {currentPhoto ? (
             <Image
-              source={{ uri: currentPhoto.uri }}
+              source={{ uri: toFileUri(currentPhoto.uri) }}
               style={styles.photo}
               resizeMode="cover"
             />
