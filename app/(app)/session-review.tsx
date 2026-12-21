@@ -29,6 +29,10 @@ export default function SessionReviewScreen() {
   const approvedCount = slugs.filter((s) => approvalStatus[s] === 'approved').length;
   const totalPhotos = slugs.length;
   const approvedPct = totalPhotos === 0 ? 0 : approvedCount / totalPhotos;
+  // Count that actually matches session-upload filter: not retake, not discarded
+  const uploadableCount = slugs.filter(
+    (s) => !approvalStatus[s] || approvalStatus[s] === 'approved',
+  ).length;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -175,7 +179,7 @@ export default function SessionReviewScreen() {
             onPress={() => router.replace('/(app)/session-upload' as never)}
             activeOpacity={0.8}
           >
-            <Text style={styles.uploadBtnText}>Subir aprobadas ({approvedCount})</Text>
+            <Text style={styles.uploadBtnText}>Subir fotos ({uploadableCount})</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.keepBtn} activeOpacity={0.7}>
             <Text style={styles.keepBtnText}>Seguir revisando</Text>
