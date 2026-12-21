@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Platform } from 'react-native';
 import { Colors, FontFamily, Spacing, Radius } from '@shared/ui';
+import { toFileUri } from '@shared/utils/fileUri';
 
 interface ShotSuccessOverlayProps {
   visible: boolean;
@@ -10,11 +11,6 @@ interface ShotSuccessOverlayProps {
   total: number;
   onRetake: () => void;
   onDone: () => void;
-}
-
-function toFileUri(path: string): string {
-  if (path.startsWith('file://')) return path;
-  return 'file://' + path;
 }
 
 export function ShotSuccessOverlay({
