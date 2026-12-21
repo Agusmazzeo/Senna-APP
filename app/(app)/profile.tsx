@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuthStore } from '@store/index';
 import { useSettingsStore } from '@store/settingsStore';
-import { getSennaApiUrl } from '@shared/api/config';
+import { useApiConfigStore } from '@store/apiConfigStore';
 import { Colors, TextStyle, Spacing, Radius, Shadow, FontFamily, BottomNav } from '@shared/ui';
 
 const MOCK_USER = {
@@ -42,11 +42,12 @@ function SettingRow({
           onValueChange={onToggle}
           trackColor={{ true: Colors.accent }}
         />
-      ) : value != null ? (
-        <Text style={rowStyles.value} numberOfLines={1}>{value}</Text>
-      ) : onPress ? (
-        <Text style={rowStyles.chevron}>›</Text>
-      ) : null}
+      ) : (
+        <View style={rowStyles.valueRow}>
+          {value != null && <Text style={rowStyles.value} numberOfLines={1}>{value}</Text>}
+          {onPress != null && <Text style={rowStyles.chevron}>›</Text>}
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
@@ -74,7 +75,7 @@ export default function ProfileScreen() {
   const setWifiOnly = useSettingsStore((s) => s.setWifiOnly);
 
   const initials = MOCK_USER.name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
-  const apiUrl = getSennaApiUrl();
+  const apiUrl = useApiConfigStore((s) => s.sennaApiUrl);
   const today = new Date();
   const dateStr = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
 
@@ -115,7 +116,7 @@ export default function ProfileScreen() {
         <SettingGroup title="CARGA Y SINCRONIZACIÓN">
           <SettingRow label="Subida automática" toggleValue={autoUpload} onToggle={setAutoUpload} />
           <SettingRow label="Solo por WiFi" toggleValue={wifiOnly} onToggle={setWifiOnly} />
-          <SettingRow label="Entorno" value={apiUrl} />
+          <SettingRow label="Entorno" value={apiUrl} onPress={() => router.push('/(app)/api-settings')} />
         </SettingGroup>
 
         {/* Sign out */}
@@ -185,7 +186,8 @@ const rowStyles = StyleSheet.create({
   },
   label: { ...TextStyle.body, color: Colors.textPrimary, flex: 1 },
   danger: { color: Colors.danger },
-  value: { ...TextStyle.monoSmall, color: Colors.textSecondary, maxWidth: 160, textAlign: 'right' },
+  valueRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  value: { ...TextStyle.monoSmall, color: Colors.textSecondary, maxWidth: 140, textAlign: 'right' },
   chevron: { fontSize: 20, color: Colors.textMuted },
 });
 

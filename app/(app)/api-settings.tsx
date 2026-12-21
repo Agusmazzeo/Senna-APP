@@ -1,134 +1,165 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  Pressable,
-  Alert,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useApiConfigStore } from '@store/apiConfigStore';
+import { development } from '../../environments/development';
+import { localDevCatalog } from '../../environments/local-dev-catalog';
+import { Colors, TextStyle, Spacing, Radius, Shadow, FontFamily } from '@shared/ui';
+
+const PRESETS = [
+  {
+    key: 'remote',
+    label: 'Remote',
+    description: 'senna-api + catalog (deployed)',
+    sennaApiUrl: development.apiBaseUrl,
+    catalogApiUrl: development.catalogBaseUrl,
+  },
+  {
+    key: 'local-senna',
+    label: 'Local senna-api',
+    description: 'localhost:3000 + remote catalog',
+    sennaApiUrl: localDevCatalog.apiBaseUrl,
+    catalogApiUrl: localDevCatalog.catalogBaseUrl,
+  },
+];
 
 export default function ApiSettingsScreen() {
   const router = useRouter();
-  const { sennaApiUrl, catalogApiUrl, setSennaApiUrl, setCatalogApiUrl, resetToDefaults } =
-    useApiConfigStore();
+  const { sennaApiUrl, catalogApiUrl, setSennaApiUrl, setCatalogApiUrl } = useApiConfigStore();
 
-  const [localSennaUrl, setLocalSennaUrl] = useState(sennaApiUrl);
-  const [localCatalogUrl, setLocalCatalogUrl] = useState(catalogApiUrl);
+  const activeKey = PRESETS.find(
+    (p) => p.sennaApiUrl === sennaApiUrl && p.catalogApiUrl === catalogApiUrl,
+  )?.key ?? null;
 
-  const hasChanges = localSennaUrl !== sennaApiUrl || localCatalogUrl !== catalogApiUrl;
-
-  function handleSave() {
-    const trimmedSenna = localSennaUrl.trim();
-    const trimmedCatalog = localCatalogUrl.trim();
-    if (!trimmedSenna || !trimmedCatalog) {
-      Alert.alert('Error', 'Both URLs are required.');
-      return;
-    }
-    setSennaApiUrl(trimmedSenna);
-    setCatalogApiUrl(trimmedCatalog);
-    Alert.alert('Saved', 'API endpoints updated.');
-  }
-
-  function handleReset() {
-    Alert.alert('Reset to Defaults', 'Restore default local development URLs?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Reset',
-        style: 'destructive',
-        onPress: () => {
-          resetToDefaults();
-          const defaults = useApiConfigStore.getState();
-          setLocalSennaUrl(defaults.sennaApiUrl);
-          setLocalCatalogUrl(defaults.catalogApiUrl);
-        },
-      },
-    ]);
+  function applyPreset(preset: typeof PRESETS[number]) {
+    setSennaApiUrl(preset.sennaApiUrl);
+    setCatalogApiUrl(preset.catalogApiUrl);
   }
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scroll}>
+
         <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()}>
-            <Text style={styles.backText}>Back</Text>
-          </Pressable>
-          <Text style={styles.title}>API Settings</Text>
-          <View style={{ width: 60 }} />
+          <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
+            <Text style={styles.back}>‹ Volver</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Entorno API</Text>
+          <View style={styles.spacer} />
         </View>
 
-        <Text style={styles.label}>Senna API Base URL</Text>
-        <TextInput
-          style={styles.input}
-          value={localSennaUrl}
-          onChangeText={setLocalSennaUrl}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          placeholder="http://localhost:8080"
-          placeholderTextColor="#999"
-        />
+        <Text style={styles.sectionLabel}>SELECCIONAR ENTORNO</Text>
 
-        <Text style={styles.label}>Catalog GraphQL URL</Text>
-        <TextInput
-          style={styles.input}
-          value={localCatalogUrl}
-          onChangeText={setLocalCatalogUrl}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          placeholder="http://localhost:8000/graphql"
-          placeholderTextColor="#999"
-        />
+        <View style={styles.card}>
+          {PRESETS.map((preset, i) => {
+            const isActive = preset.key === activeKey;
+            const isLast = i === PRESETS.length - 1;
+            return (
+              <TouchableOpacity
+                key={preset.key}
+                style={[styles.row, !isLast && styles.rowBorder]}
+                onPress={() => applyPreset(preset)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.rowText}>
+                  <Text style={[styles.rowLabel, isActive && styles.rowLabelActive]}>
+                    {preset.label}
+                  </Text>
+                  <Text style={styles.rowDesc}>{preset.description}</Text>
+                </View>
+                <View style={[styles.radio, isActive && styles.radioActive]}>
+                  {isActive && <View style={styles.radioDot} />}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
-        <Pressable
-          style={[styles.btn, styles.saveBtn, !hasChanges && styles.btnDisabled]}
-          onPress={handleSave}
-          disabled={!hasChanges}
-        >
-          <Text style={styles.btnText}>Save</Text>
-        </Pressable>
+        <Text style={styles.sectionLabel}>URLS ACTIVAS</Text>
 
-        <Pressable style={[styles.btn, styles.resetBtn]} onPress={handleReset}>
-          <Text style={[styles.btnText, styles.resetBtnText]}>Reset to Defaults</Text>
-        </Pressable>
+        <View style={styles.card}>
+          <View style={styles.urlRow}>
+            <Text style={styles.urlKey}>senna-api</Text>
+            <Text style={styles.urlValue} numberOfLines={1}>{sennaApiUrl}</Text>
+          </View>
+          <View style={[styles.urlRow, styles.rowBorder]}>
+            <Text style={styles.urlKey}>catalog</Text>
+            <Text style={styles.urlValue} numberOfLines={1}>{catalogApiUrl}</Text>
+          </View>
+        </View>
+
       </ScrollView>
-    </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
-  scroll: { padding: 20 },
+  safe: { flex: 1, backgroundColor: Colors.canvas },
+  scroll: { padding: Spacing.xl, paddingBottom: Spacing.xl },
+
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 24,
+    marginBottom: Spacing.xl,
   },
-  backText: { color: '#007AFF', fontSize: 16, width: 60 },
-  title: { fontSize: 18, fontWeight: '700', color: '#111' },
-  label: { fontSize: 14, fontWeight: '600', color: '#333', marginBottom: 6 },
-  input: {
+  back: { fontFamily: FontFamily.sans, fontSize: 16, color: Colors.accent },
+  title: { fontFamily: FontFamily.sansBold, fontSize: 17, color: Colors.textPrimary },
+  spacer: { width: 60 },
+
+  sectionLabel: {
+    fontFamily: FontFamily.mono,
+    fontSize: 11,
+    color: Colors.textMuted,
+    letterSpacing: 0.5,
+    marginBottom: Spacing.sm,
+    marginTop: Spacing.base,
+    paddingHorizontal: 2,
+  },
+
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 13,
-    color: '#111',
-    backgroundColor: '#f9f9f9',
-    marginBottom: 20,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    borderColor: Colors.border,
+    overflow: 'hidden',
+    marginBottom: Spacing.sm,
+    ...Shadow.sm,
   },
-  btn: { borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginBottom: 12 },
-  saveBtn: { backgroundColor: '#007AFF' },
-  resetBtn: { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#FF3B30' },
-  btnDisabled: { opacity: 0.4 },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  resetBtnText: { color: '#FF3B30' },
+
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.base,
+    paddingHorizontal: Spacing.base,
+    gap: Spacing.base,
+  },
+  rowBorder: { borderTopWidth: 1, borderTopColor: Colors.border },
+  rowText: { flex: 1, gap: 3 },
+  rowLabel: { fontFamily: FontFamily.sansBold, fontSize: 15, color: Colors.textPrimary },
+  rowLabelActive: { color: Colors.accent },
+  rowDesc: { fontFamily: FontFamily.mono, fontSize: 11, color: Colors.textMuted },
+
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioActive: { borderColor: Colors.accent },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.accent },
+
+  urlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.base,
+    gap: Spacing.sm,
+  },
+  urlKey: { fontFamily: FontFamily.mono, fontSize: 11, color: Colors.textMuted, width: 72 },
+  urlValue: { fontFamily: FontFamily.mono, fontSize: 12, color: Colors.textSecondary, flex: 1 },
 });

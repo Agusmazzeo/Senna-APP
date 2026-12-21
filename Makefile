@@ -12,54 +12,46 @@ export PATH         := $(HOME)/.nvm/versions/node/v22.15.0/bin:$(ANDROID_HOME)/p
 JS_ERRORS := ReactNativeJS|Worklets|TypeError|ReferenceError|Cannot read|OutOfMemoryError|FATAL|AndroidRuntime|LOG
 JS_IGNORE := CamX\|ChiX\|Unihal\|CameraService\|CameraDevice\|IQMod\|SemWifi\|CameraManager
 
-.PHONY: dev-local dev-local-senna dev-develop build-develop
+.DEFAULT_GOAL := help
+.PHONY: help run-dev build-install
 
-# ─── Run with debugger ────────────────────────────────────────────────────────
-# These targets use the already-installed debug APK on the phone.
-# Metro starts in the background; JS errors stream in the foreground.
-# Fast Refresh fires automatically on file save. Press Ctrl-C to stop both.
+# ─────────────────────────────────────────────────────────────────────────────
+help:
+	@echo ""
+	@echo "  Senna  —  Android commands"
+	@echo ""
+	@echo "    make run-dev        Start Metro debugger (requires installed APK)"
+	@echo "    make build-install  Full native rebuild + install on device"
+	@echo ""
+	@echo "  Switch APIs at runtime: Ajustes → Entorno."
+	@echo "  Fast Refresh fires on file save. Ctrl-C stops Metro and logcat."
+	@echo ""
 
-# local senna-api (localhost:3000) + local catalog (localhost:3001)
-dev-local:
+# ─── run-dev ──────────────────────────────────────────────────────────────────
+# Requires the debug APK already installed on the device.
+# Forwards all local ports so any API combination works via Ajustes → Entorno.
+
+run-dev:
 	$(ADB) start-server
+	-lsof -ti tcp:8081 | xargs kill -9 2>/dev/null; true
 	$(ADB) -s $(DEVICE) reverse tcp:8081 tcp:8081
+	$(ADB) -s $(DEVICE) reverse tcp:3000 tcp:3000
+	$(ADB) -s $(DEVICE) reverse tcp:3001 tcp:3001
 	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
-	$(ADB) -s $(DEVICE) reverse tcp:8000 tcp:8000
-	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
-	EXPO_PUBLIC_APP_ENV=local $(NODE) $(NPX) expo start --host localhost & \
+	$(ADB) -s $(DEVICE) reverse tcp:9000 tcp:9000
+	$(ADB) -s $(DEVICE) shell am force-stop $(PACKAGE)
+	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo start --host localhost --dev-client & \
+	until nc -z 127.0.0.1 8081 2>/dev/null; do sleep 1; done; \
+	$(ADB) -s $(DEVICE) shell am start -a android.intent.action.VIEW \
+		-d "senna://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081" $(PACKAGE); \
 	$(ADB) -s $(DEVICE) logcat -v time | grep --line-buffered -E "$(JS_ERRORS)" \
 		| grep --line-buffered -v "$(JS_IGNORE)"
 
-# local senna-api (localhost:3000) + develop catalog (remote)
-dev-local-senna:
+# ─── build-install ────────────────────────────────────────────────────────────
+# Full native rebuild + install. Run after adding native dependencies.
+
+build-install:
 	$(ADB) start-server
 	$(ADB) -s $(DEVICE) reverse tcp:8081 tcp:8081
-	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
-	$(ADB) -s $(DEVICE) reverse tcp:8000 tcp:8000
-	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
-	EXPO_PUBLIC_APP_ENV=local-dev-catalog $(NODE) $(NPX) expo start --host localhost & \
-	$(ADB) -s $(DEVICE) logcat -v time | grep --line-buffered -E "$(JS_ERRORS)" \
-		| grep --line-buffered -v "$(JS_IGNORE)"
-
-# develop senna-api (remote) + develop catalog (remote)
-dev-develop:
-	$(ADB) start-server
-	$(ADB) -s $(DEVICE) reverse tcp:8081 tcp:8081
-	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
-	$(ADB) -s $(DEVICE) reverse tcp:8000 tcp:8000
-	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
-	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo start --host localhost & \
-	$(ADB) -s $(DEVICE) logcat -v time | grep --line-buffered -E "$(JS_ERRORS)" \
-		| grep --line-buffered -v "$(JS_IGNORE)"
-
-# ─── Build + install on phone ─────────────────────────────────────────────────
-
-# Full native rebuild + install against develop senna-api + develop catalog.
-# Run this after adding native dependencies. Metro starts automatically.
-build-develop:
-	$(ADB) start-server
-	$(ADB) -s $(DEVICE) reverse tcp:8081 tcp:8081
-	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
-	$(ADB) -s $(DEVICE) reverse tcp:8000 tcp:8000
 	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE)
 

@@ -15,6 +15,7 @@ export default function AppLayout() {
       <Stack.Screen name="photo-shotlist" />
       <Stack.Screen name="vehicle-detail" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="api-settings" />
       <Stack.Screen name="photo-capture" />
       <Stack.Screen name="session-review" />
       <Stack.Screen name="session-upload" options={{ gestureEnabled: false }} />

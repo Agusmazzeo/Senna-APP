@@ -23,7 +23,11 @@ export async function apiFetch<T = unknown>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${getSennaApiUrl()}${path}`, {
+  const fullUrl = `${getSennaApiUrl()}${path}`;
+  if (__DEV__) {
+    console.log(`[apiFetch] --> ${options.method ?? 'GET'} ${fullUrl}`);
+  }
+  const response = await fetch(fullUrl, {
     ...options,
     headers,
   });

@@ -11,8 +11,10 @@ const configs: Record<string, Environment> = {
 
 const appEnv = process.env.EXPO_PUBLIC_APP_ENV ?? 'local';
 
-if (__DEV__) {
-  console.log(`[Senna] Environment: ${appEnv}`);
-}
-
 export const Config: Environment = configs[appEnv] ?? local;
+
+if (__DEV__) {
+  console.log(`[ENV] EXPO_PUBLIC_APP_ENV="${appEnv}"`);
+  console.log(`[ENV] resolved name="${Config.name}" apiBaseUrl="${Config.apiBaseUrl}" catalogBaseUrl="${Config.catalogBaseUrl}"`);
+  console.log(`[ENV] known keys in bundle: ${Object.keys(configs).join(', ')}`);
+}
