@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
-  FlatList,
+  FlatList, Modal, useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -76,6 +76,18 @@ export function VehicleDetailScreen() {
   const approvalStatus = useCaptureSessionStore((s) => s.approvalStatus);
   const setVehicleID = useCaptureSessionStore((s) => s.setVehicleID);
   const [apiVehicle, setApiVehicle] = useState<ApiVehicle | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxKey, setLightboxKey] = useState(0);
+  const lightboxRef = useRef<FlatList<{ key: string; uri: string | null; isPrimary: boolean }> | null>(null);
+  const { width: screenWidth } = useWindowDimensions();
+
+  const lightboxViewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
+  const lightboxOnViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
+      const idx = viewableItems[0]?.index;
+      if (idx != null) setLightboxIndex(idx);
+    },
+  ).current;
   const { images: vehicleImages } = useVehicleImages(id ?? null);
 
   useEffect(() => {
@@ -111,7 +123,11 @@ export function VehicleDetailScreen() {
   const discardedCount = capturedSlugs.filter((s) => approvalStatus[s] === 'discarded').length;
   const pendingCount = Math.max(0, TOTAL_SHOTS - capturedCount);
 
-  const statusVariant = getStatusVariant(apiVehicle?.status, capturedCount);
+  // When no active local session, reflect server images in progress stats
+  const displayCount = capturedCount > 0 ? capturedCount : vehicleImages.length;
+  const displayPending = Math.max(0, TOTAL_SHOTS - displayCount);
+
+  const statusVariant = getStatusVariant(apiVehicle?.status, displayCount);
 
   const pc = apiVehicle?.catalog_config;
   const powertrain = pc?.powertrain;
@@ -154,13 +170,23 @@ export function VehicleDetailScreen() {
     });
   }
 
-  // ── Thumbnail data ─────────────────────────────────────────────────────────
-  const thumbData: { key: string; uri: string | null; approved: boolean }[] =
-    capturedSlugs.map((slug) => ({
-      key: slug,
-      uri: capturedPhotos[slug]?.uri ?? null,
-      approved: approvalStatus[slug] === 'approved',
-    }));
+  // ── Gallery data ───────────────────────────────────────────────────────────
+  const galleryData: { key: string; uri: string | null; isPrimary: boolean }[] =
+    capturedCount > 0
+      ? capturedSlugs.map((slug) => ({
+          key: slug,
+          uri: capturedPhotos[slug]?.uri ?? null,
+          isPrimary: false,
+        }))
+      : vehicleImages.map((img) => ({
+          key: img.id,
+          uri: img.cdn_url,
+          isPrimary: img.is_primary === true,
+        }));
+
+  const hasPhotos = galleryData.length > 0;
+  // Ghost count — only relevant during active local session
+  const galleryPendingCount = capturedCount > 0 ? displayPending : 0;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -210,6 +236,64 @@ export function VehicleDetailScreen() {
           </View>
         </View>
 
+        {/* ── 1b. Photo gallery strip ───────────────────────────────────── */}
+        {hasPhotos && (
+          <View style={styles.galleryBg}>
+            <View style={styles.galleryHeader}>
+              <Text style={styles.galleryLabel}>Fotos</Text>
+              <View style={styles.galleryPill}>
+                <Text style={styles.galleryPillText}>
+                  {capturedCount > 0
+                    ? `${capturedCount} en sesión`
+                    : `${vehicleImages.length} subidas`}
+                </Text>
+              </View>
+            </View>
+            <FlatList
+              data={galleryData}
+              horizontal
+              keyExtractor={(item) => item.key}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.galleryStrip}
+              renderItem={({ item, index }) => (
+                <TouchableOpacity
+                  style={styles.galleryCard}
+                  onPress={() => {
+                    if (item.uri != null) {
+                      setLightboxIndex(index);
+                      setLightboxKey((k) => k + 1);
+                    }
+                  }}
+                  activeOpacity={item.uri != null ? 0.85 : 1}
+                >
+                  {item.uri ? (
+                    <Image
+                      source={{ uri: item.uri }}
+                      style={styles.galleryCardImage}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View style={[styles.galleryCardImage, styles.galleryCardPlaceholder]} />
+                  )}
+                  {item.isPrimary && (
+                    <View style={styles.galleryPrimaryBadge}>
+                      <Text style={styles.galleryPrimaryText}>Principal</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              )}
+              ListFooterComponent={
+                galleryPendingCount > 0 ? (
+                  <View style={styles.galleryGhost}>
+                    <Text style={styles.galleryGhostNum}>+{galleryPendingCount}</Text>
+                    <Text style={styles.galleryGhostLabel}>pendientes</Text>
+                  </View>
+                ) : undefined
+              }
+            />
+          </View>
+        )}
+
         {/* ── 2. Datos del vehículo ────────────────────────────────────────── */}
         <View style={[styles.card, styles.cardSection]}>
           <View style={styles.cardHeader}>
@@ -247,32 +331,36 @@ export function VehicleDetailScreen() {
               <View style={styles.ringWrap}>
                 <ProgressRing
                   total={TOTAL_SHOTS}
-                  done={capturedCount}
+                  done={displayCount}
                   size={72}
                   color={Colors.accent}
                 />
-                <Text style={styles.ringFraction}>{capturedCount}/{TOTAL_SHOTS}</Text>
+                <Text style={styles.ringFraction}>{displayCount}/{TOTAL_SHOTS}</Text>
                 <Text style={styles.ringSub}>tomas</Text>
               </View>
               <View style={styles.sessionStats}>
                 <View style={styles.statRow}>
-                  <Text style={styles.statLabel}>Capturadas</Text>
-                  <Text style={[styles.statVal, { color: Colors.success }]}>{capturedCount}</Text>
+                  <Text style={styles.statLabel}>
+                    {capturedCount > 0 ? 'Capturadas' : 'Subidas'}
+                  </Text>
+                  <Text style={[styles.statVal, { color: Colors.success }]}>{displayCount}</Text>
                 </View>
-                <View style={styles.statRow}>
-                  <Text style={styles.statLabel}>Descartadas</Text>
-                  <Text style={[styles.statVal, { color: Colors.textMuted }]}>{discardedCount}</Text>
-                </View>
+                {capturedCount > 0 && (
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>Descartadas</Text>
+                    <Text style={[styles.statVal, { color: Colors.textMuted }]}>{discardedCount}</Text>
+                  </View>
+                )}
                 <View style={styles.statRow}>
                   <Text style={styles.statLabel}>Pendientes</Text>
-                  <Text style={[styles.statVal, { color: Colors.warning }]}>{pendingCount}</Text>
+                  <Text style={[styles.statVal, { color: Colors.warning }]}>{displayPending}</Text>
                 </View>
                 {/* Linear progress bar */}
                 <View style={styles.progressTrack}>
                   <View
                     style={[
                       styles.progressFill,
-                      { width: `${Math.round((capturedCount / TOTAL_SHOTS) * 100)}%` },
+                      { width: `${Math.round((displayCount / TOTAL_SHOTS) * 100)}%` },
                     ]}
                   />
                 </View>
@@ -292,57 +380,7 @@ export function VehicleDetailScreen() {
           </View>
         </View>
 
-        {/* ── 5. Fotos capturadas ──────────────────────────────────────────── */}
-        {(capturedCount > 0 || vehicleImages.length > 0) && (
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardAccentBar} />
-              <Text style={styles.cardTitle}>Fotos capturadas</Text>
-              <Text style={styles.cardCount}>
-                {capturedCount > 0 ? `${capturedCount} de ${TOTAL_SHOTS}` : `${vehicleImages.length} subidas`}
-              </Text>
-            </View>
-            <FlatList
-              data={
-                capturedCount > 0
-                  ? thumbData
-                  : vehicleImages.map((img) => ({
-                      key: img.id,
-                      uri: img.cdn_url,
-                      approved: img.is_primary === true,
-                    }))
-              }
-              horizontal
-              keyExtractor={(item) => item.key}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.thumbStrip}
-              renderItem={({ item }) => (
-                <View style={styles.thumb}>
-                  {item.uri ? (
-                    <Image source={{ uri: item.uri }} style={styles.thumbImage} contentFit="cover" />
-                  ) : (
-                    <View style={[styles.thumbImage, styles.thumbPlaceholder]} />
-                  )}
-                  {item.approved && (
-                    <View style={styles.thumbCheck}>
-                      <Text style={styles.thumbCheckMark}>✓</Text>
-                    </View>
-                  )}
-                </View>
-              )}
-              ListFooterComponent={
-                capturedCount > 0 && pendingCount > 0 ? (
-                  <View style={styles.thumbGhost}>
-                    <Text style={styles.thumbGhostNum}>+{pendingCount}</Text>
-                    <Text style={styles.thumbGhostLabel}>pendientes</Text>
-                  </View>
-                ) : null
-              }
-            />
-          </View>
-        )}
-
-        {/* ── 6. Notas ─────────────────────────────────────────────────────── */}
+        {/* ── 5. Notas ─────────────────────────────────────────────────────── */}
         <View style={[styles.card, styles.cardSection]}>
           <View style={styles.cardHeader}>
             <View style={styles.cardAccentBar} />
@@ -360,6 +398,89 @@ export function VehicleDetailScreen() {
 
         <View style={styles.bottomSafe} />
       </ScrollView>
+
+      {/* ── Lightbox ──────────────────────────────────────────────────────── */}
+      <Modal
+        visible={lightboxIndex != null}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setLightboxIndex(null)}
+      >
+        <View style={styles.lightbox}>
+          {/* Swipeable paging list */}
+          <FlatList
+            key={lightboxKey}
+            ref={lightboxRef}
+            data={galleryData}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            initialScrollIndex={lightboxIndex ?? 0}
+            getItemLayout={(_, index) => ({
+              length: screenWidth,
+              offset: screenWidth * index,
+              index,
+            })}
+            keyExtractor={(item) => item.key}
+            renderItem={({ item }) => (
+              <View style={{ width: screenWidth, flex: 1, justifyContent: 'center' }}>
+                {item.uri != null && (
+                  <Image
+                    source={{ uri: item.uri }}
+                    style={{ width: screenWidth, height: '100%' }}
+                    contentFit="contain"
+                  />
+                )}
+              </View>
+            )}
+            onViewableItemsChanged={lightboxOnViewableItemsChanged}
+            viewabilityConfig={lightboxViewabilityConfig}
+          />
+
+          {/* Close */}
+          <TouchableOpacity style={styles.lightboxClose} onPress={() => setLightboxIndex(null)}>
+            <Text style={styles.lightboxCloseText}>✕</Text>
+          </TouchableOpacity>
+
+          {/* Prev */}
+          {lightboxIndex != null && lightboxIndex > 0 && (
+            <TouchableOpacity
+              style={[styles.lightboxNav, styles.lightboxNavLeft]}
+              onPress={() => {
+                const next = lightboxIndex - 1;
+                setLightboxIndex(next);
+                lightboxRef.current?.scrollToIndex({ index: next, animated: true });
+              }}
+            >
+              <Text style={styles.lightboxNavText}>‹</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Next */}
+          {lightboxIndex != null && lightboxIndex < galleryData.length - 1 && (
+            <TouchableOpacity
+              style={[styles.lightboxNav, styles.lightboxNavRight]}
+              onPress={() => {
+                const next = lightboxIndex + 1;
+                setLightboxIndex(next);
+                lightboxRef.current?.scrollToIndex({ index: next, animated: true });
+              }}
+            >
+              <Text style={styles.lightboxNavText}>›</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Counter */}
+          {lightboxIndex != null && (
+            <View style={styles.lightboxCounter}>
+              <Text style={styles.lightboxCounterText}>
+                {lightboxIndex + 1} / {galleryData.length}
+              </Text>
+            </View>
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -495,8 +616,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     flex: 1,
   },
-  cardCount: { ...TextStyle.monoSmall, color: Colors.textMuted },
-
   // ── Session card top border ──
   sessionCard: { borderTopWidth: 3, borderTopColor: Colors.accent },
 
@@ -557,47 +676,87 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
 
-  // ── Thumbnails ──
-  thumbStrip: {
+  // ── Photo gallery strip ──
+  galleryBg: {
+    backgroundColor: HERO_BG,
+    paddingBottom: Spacing.xl,
+  },
+  galleryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.base,
-    paddingVertical: Spacing.sm,
+    paddingTop: Spacing.lg,
+    marginBottom: Spacing.sm,
+  },
+  galleryLabel: {
+    ...TextStyle.label,
+    color: 'rgba(255,255,255,0.45)',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    flex: 1,
+  },
+  galleryPill: {
+    backgroundColor: 'rgba(14,165,233,0.2)',
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: 'rgba(14,165,233,0.35)',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+  },
+  galleryPillText: {
+    ...TextStyle.caption,
+    color: Colors.accent,
+    fontFamily: FontFamily.sansSemiBold,
+  },
+  galleryStrip: {
+    paddingHorizontal: Spacing.base,
     gap: Spacing.sm,
   },
-  thumb: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.sm,
+  galleryCard: {
+    width: 220,
+    height: 148,
+    borderRadius: Radius.md,
     overflow: 'hidden',
-    backgroundColor: Colors.border,
+    backgroundColor: '#243044',
   },
-  thumbImage: { width: 64, height: 64 },
-  thumbPlaceholder: { backgroundColor: '#D1DBE3' },
-  thumbCheck: {
+  galleryCardImage: { width: 220, height: 148 },
+  galleryCardPlaceholder: { backgroundColor: '#243044' },
+  galleryPrimaryBadge: {
     position: 'absolute',
-    bottom: 4,
-    right: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.success,
-    alignItems: 'center',
-    justifyContent: 'center',
+    top: 8,
+    right: 8,
+    backgroundColor: Colors.accent,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
   },
-  thumbCheckMark: { color: Colors.white, fontSize: 10, fontFamily: FontFamily.sansBold },
-  thumbGhost: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.sm,
-    backgroundColor: '#F0F3F5',
+  galleryPrimaryText: {
+    ...TextStyle.caption,
+    color: Colors.white,
+    fontFamily: FontFamily.sansBold,
+  },
+  galleryGhost: {
+    width: 220,
+    height: 148,
+    borderRadius: Radius.md,
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1.5,
-    borderColor: '#CDD5DB',
+    borderColor: 'rgba(255,255,255,0.10)',
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 4,
   },
-  thumbGhostNum: { fontFamily: FontFamily.monoMedium, fontSize: 12, color: Colors.textMuted },
-  thumbGhostLabel: { ...TextStyle.caption, color: Colors.textMuted },
+  galleryGhostNum: {
+    fontFamily: FontFamily.monoMedium,
+    fontSize: 20,
+    color: 'rgba(255,255,255,0.3)',
+  },
+  galleryGhostLabel: {
+    ...TextStyle.caption,
+    color: 'rgba(255,255,255,0.3)',
+  },
 
   // ── Notas ──
   notasBody: { padding: Spacing.base },
@@ -647,4 +806,61 @@ const styles = StyleSheet.create({
   notFound: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   notFoundText: { ...TextStyle.body, color: Colors.textMuted },
   bottomSafe: { height: Spacing['2xl'] },
+
+  // ── Lightbox ──
+  lightbox: {
+    flex: 1,
+    backgroundColor: '#000',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  lightboxClose: {
+    position: 'absolute',
+    top: 56,
+    right: Spacing.xl,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxCloseText: {
+    color: Colors.white,
+    fontSize: 15,
+    fontFamily: FontFamily.sansBold,
+  },
+  lightboxNav: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -22,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxNavLeft: { left: Spacing.xl },
+  lightboxNavRight: { right: Spacing.xl },
+  lightboxNavText: {
+    color: Colors.white,
+    fontSize: 26,
+    fontFamily: FontFamily.sansExtraBold,
+    lineHeight: 30,
+  },
+  lightboxCounter: {
+    position: 'absolute',
+    bottom: 48,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.base,
+    paddingVertical: 6,
+  },
+  lightboxCounterText: {
+    fontFamily: FontFamily.mono,
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.75)',
+  },
 });

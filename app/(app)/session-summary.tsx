@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useCaptureSessionStore } from '@store/index';
 import { useVehicleStore } from '@store/index';
-import { Colors, TextStyle, Spacing, Radius, Shadow, FontFamily } from '@shared/ui';
+import { useVehicleImages } from '@features/vehicle/hooks/useVehicleImages';
+import { Colors, TextStyle, Spacing, Radius, FontFamily } from '@shared/ui';
 
 function pad(n: number) {
   return String(n).padStart(2, '0');
@@ -15,7 +16,7 @@ function pad(n: number) {
 export default function SessionSummaryScreen() {
   const vehicleID = useCaptureSessionStore((s) => s.vehicleID);
   const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
-  const approvalStatus = useCaptureSessionStore((s) => s.approvalStatus);
+  const shotlistTotal = useCaptureSessionStore((s) => s.shotlistTotal);
   const clearSession = useCaptureSessionStore((s) => s.clearSession);
   const setVehicleID = useCaptureSessionStore((s) => s.setVehicleID);
 
@@ -23,11 +24,11 @@ export default function SessionSummaryScreen() {
   const currentVehicle = savedVehicles.find((v) => v.id === vehicleID);
   const nextVehicle = savedVehicles.find((v) => v.id !== vehicleID);
 
-  const totalShots = Object.keys(capturedPhotos).length;
-  const approvedShots = Object.keys(approvalStatus).filter(
-    (slug) => approvalStatus[slug] === 'approved',
-  ).length;
-  const qualityPct = totalShots === 0 ? 100 : Math.round((approvedShots / totalShots) * 100);
+  const sessionCount = Object.keys(capturedPhotos).length;
+  const { images: serverImages } = useVehicleImages(vehicleID);
+  // After upload, server images reflect the true total; fall back to session count while loading
+  const uploadedCount = serverImages.length > 0 ? serverImages.length : sessionCount;
+  const isPartial = shotlistTotal != null && uploadedCount < shotlistTotal;
 
   const now = new Date();
   const refStr = `SNN-${now.getFullYear()}-${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}`;
@@ -38,122 +39,119 @@ export default function SessionSummaryScreen() {
   const vin = currentVehicle?.chassisNumber ?? currentVehicle?.licensePlate ?? '—';
 
   return (
-    <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
 
-        {/* Dark top */}
-        <View style={styles.darkTop}>
-          {/* Success ring */}
-          <View style={styles.successRingOuter}>
-            <View style={styles.successRingInner}>
-              <Text style={styles.successCheck}>✓</Text>
-            </View>
-          </View>
-
-          <Text style={styles.eyebrow}>SESIÓN COMPLETADA</Text>
-          <Text style={styles.vehicleName}>{vehicleTitle}</Text>
-          <Text style={styles.vehicleVin}>{vin}</Text>
-
-          {/* Stats strip */}
-          <View style={styles.statsRow}>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>{totalShots}</Text>
-              <Text style={styles.statLabel}>Tomas{'\n'}totales</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>—</Text>
-              <Text style={styles.statLabel}>Duración{'\n'}sesión</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>{qualityPct}%</Text>
-              <Text style={styles.statLabel}>Calidad{'\n'}aprobadas</Text>
-            </View>
-          </View>
-
-          {/* Upload confirmation */}
-          <View style={styles.uploadRow}>
-            <View style={styles.uploadDot} />
-            <Text style={styles.uploadText}>Subida completada</Text>
-            <Text style={styles.uploadRef}>{refStr}</Text>
+      {/* ── Scrollable content ────────────────────────────────────────────── */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Icon */}
+        <View style={isPartial ? styles.warnRingOuter : styles.successRingOuter}>
+          <View style={isPartial ? styles.warnRingInner : styles.successRingInner}>
+            <Text style={isPartial ? styles.warnCheck : styles.successCheck}>
+              {isPartial ? '!' : '✓'}
+            </Text>
           </View>
         </View>
 
-        {/* Light bottom */}
-        <View style={styles.lightBottom}>
+        {/* Eyebrow + title */}
+        <Text style={isPartial ? styles.eyebrowPartial : styles.eyebrowSuccess}>
+          {isPartial ? 'SESIÓN PARCIAL' : 'SESIÓN COMPLETADA'}
+        </Text>
+        <Text style={styles.vehicleName}>{vehicleTitle}</Text>
+        <Text style={styles.vehicleVin}>{vin}</Text>
 
-          {/* Next vehicle suggestion */}
-          {nextVehicle && (
-            <View style={styles.nextSection}>
+        {/* Partial banner */}
+        {isPartial && (
+          <View style={styles.partialBanner}>
+            <Text style={styles.partialBannerText}>
+              {uploadedCount} de {shotlistTotal} tomas subidas
+            </Text>
+          </View>
+        )}
+
+        {/* Stat — only uploaded count */}
+        <View style={styles.statCard}>
+          <Text style={styles.statValue}>{uploadedCount}</Text>
+          <Text style={styles.statLabel}>FOTOS SUBIDAS</Text>
+        </View>
+
+        {/* Upload ref pill */}
+        <View style={styles.uploadRow}>
+          <View style={[styles.uploadDot, isPartial && { backgroundColor: Colors.warning }]} />
+          <Text style={[styles.uploadText, isPartial && { color: Colors.warning }]}>
+            {isPartial ? 'Subida parcial' : 'Subida completada'}
+          </Text>
+          <Text style={styles.uploadRef}>{refStr}</Text>
+        </View>
+
+        {/* Next vehicle suggestion */}
+        {nextVehicle && (
+          <TouchableOpacity
+            style={styles.nextCard}
+            onPress={() => {
+              setVehicleID(nextVehicle.id);
+              router.replace({ pathname: '/(app)/vehicle-detail', params: { id: nextVehicle.id } });
+            }}
+            activeOpacity={0.7}
+          >
+            <View style={styles.nextInfo}>
               <Text style={styles.nextLabel}>SIGUIENTE VEHÍCULO</Text>
-              <TouchableOpacity
-                style={styles.nextCard}
-                onPress={() => {
-                  setVehicleID(nextVehicle.id);
-                  router.replace({
-                    pathname: '/(app)/vehicle-detail',
-                    params: { id: nextVehicle.id },
-                  });
-                }}
-                activeOpacity={0.7}
-              >
-                <View style={styles.nextInfo}>
-                  <Text style={styles.nextTitle}>
-                    {[nextVehicle.year, nextVehicle.make, nextVehicle.model].filter(Boolean).join(' ') || 'Vehículo'}
-                  </Text>
-                  <Text style={styles.nextVin}>
-                    {nextVehicle.chassisNumber ?? nextVehicle.licensePlate ?? '—'}
-                  </Text>
-                </View>
-                <Text style={styles.nextChevron}>›</Text>
-              </TouchableOpacity>
+              <Text style={styles.nextTitle}>
+                {[nextVehicle.year, nextVehicle.make, nextVehicle.model].filter(Boolean).join(' ') || 'Vehículo'}
+              </Text>
+              <Text style={styles.nextVin}>
+                {nextVehicle.chassisNumber ?? nextVehicle.licensePlate ?? '—'}
+              </Text>
             </View>
-          )}
-
-          {/* CTAs */}
-          <View style={styles.ctas}>
-            {nextVehicle && (
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                onPress={() => {
-                  setVehicleID(nextVehicle.id);
-                  router.replace({
-                    pathname: '/(app)/vehicle-detail',
-                    params: { id: nextVehicle.id },
-                  });
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.primaryBtnText}>Iniciar siguiente vehículo</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={styles.ghostBtn}
-              onPress={() => { clearSession(); router.replace('/(app)/menu'); }}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.ghostBtnText}>Volver a la lista</Text>
-            </TouchableOpacity>
-          </View>
-
-        </View>
+            <Text style={styles.nextChevron}>›</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
+
+      {/* ── Buttons pinned to bottom ──────────────────────────────────────── */}
+      <View style={styles.footer}>
+        {nextVehicle && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={() => {
+              setVehicleID(nextVehicle.id);
+              router.replace({ pathname: '/(app)/vehicle-detail', params: { id: nextVehicle.id } });
+            }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.primaryBtnText}>Iniciar siguiente vehículo</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity
+          style={styles.ghostBtn}
+          onPress={() => { clearSession(); router.replace('/(app)/menu'); }}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.ghostBtnText}>Volver a la lista</Text>
+        </TouchableOpacity>
+      </View>
+
     </SafeAreaView>
   );
 }
 
+// ── Styles ────────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#0F172A' },
-  scroll: { flexGrow: 1 },
-
-  darkTop: {
-    backgroundColor: '#0F172A',
+  scroll: { flex: 1 },
+  scrollContent: {
     alignItems: 'center',
-    paddingTop: 60,
+    paddingTop: 64,
     paddingBottom: Spacing['2xl'],
     paddingHorizontal: Spacing.xl,
-    gap: Spacing.sm,
+    gap: Spacing.base,
   },
 
+  // ── Success icon ──
   successRingOuter: {
     width: 88, height: 88, borderRadius: 44,
     borderWidth: 2,
@@ -167,79 +165,142 @@ const styles = StyleSheet.create({
     borderColor: Colors.success,
     justifyContent: 'center', alignItems: 'center',
   },
-  successCheck: { color: Colors.success, fontSize: 32, fontWeight: '700' },
+  successCheck: { color: Colors.success, fontSize: 32, fontFamily: FontFamily.sansExtraBold },
 
-  eyebrow: {
+  // ── Partial / warning icon ──
+  warnRingOuter: {
+    width: 88, height: 88, borderRadius: 44,
+    borderWidth: 2,
+    borderColor: 'rgba(245,158,11,0.25)',
+    justifyContent: 'center', alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  warnRingInner: {
+    width: 72, height: 72, borderRadius: 36,
+    borderWidth: 2,
+    borderColor: Colors.warning,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  warnCheck: { color: Colors.warning, fontSize: 32, fontFamily: FontFamily.sansExtraBold },
+
+  // ── Eyebrow ──
+  eyebrowSuccess: {
     fontFamily: FontFamily.mono,
     fontSize: 10,
     color: Colors.success,
     letterSpacing: 2,
-    marginBottom: Spacing.xs,
   },
+  eyebrowPartial: {
+    fontFamily: FontFamily.mono,
+    fontSize: 10,
+    color: Colors.warning,
+    letterSpacing: 2,
+  },
+
+  // ── Vehicle ──
   vehicleName: {
     fontFamily: FontFamily.sansExtraBold,
     fontSize: 22,
     color: Colors.white,
     textAlign: 'center',
+    marginTop: Spacing.xs,
   },
   vehicleVin: { ...TextStyle.monoSmall, color: 'rgba(255,255,255,0.35)' },
 
-  statsRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginTop: Spacing.base,
+  // ── Partial banner ──
+  partialBanner: {
+    marginTop: Spacing.sm,
+    backgroundColor: 'rgba(245,158,11,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.30)',
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+  },
+  partialBannerText: {
+    fontFamily: FontFamily.sansBold,
+    fontSize: 14,
+    color: Colors.warning,
+    textAlign: 'center',
+  },
+
+  // ── Stat card ──
+  statCard: {
+    marginTop: Spacing.sm,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.07)',
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing['5xl'],
+    alignItems: 'center',
+    gap: Spacing.xs,
     width: '100%',
   },
-  statCard: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: Radius.sm,
-    padding: Spacing.sm,
-    alignItems: 'center',
+  statValue: {
+    fontFamily: FontFamily.sansExtraBold,
+    fontSize: 48,
+    color: Colors.white,
+    lineHeight: 56,
   },
-  statValue: { fontFamily: FontFamily.sansExtraBold, fontSize: 20, color: Colors.white },
-  statLabel: { ...TextStyle.caption, color: Colors.textMuted, marginTop: 2, textAlign: 'center' },
+  statLabel: {
+    fontFamily: FontFamily.mono,
+    fontSize: 10,
+    color: 'rgba(255,255,255,0.35)',
+    letterSpacing: 1.5,
+  },
 
+  // ── Upload ref ──
   uploadRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    backgroundColor: 'rgba(16,185,129,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: Radius.full,
     paddingHorizontal: Spacing.base,
     paddingVertical: Spacing.sm,
-    marginTop: Spacing.sm,
   },
   uploadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.success },
   uploadText: { fontFamily: FontFamily.sansBold, fontSize: 13, color: Colors.success },
-  uploadRef: { fontFamily: FontFamily.mono, fontSize: 10, color: 'rgba(255,255,255,0.35)' },
+  uploadRef: { fontFamily: FontFamily.mono, fontSize: 10, color: 'rgba(255,255,255,0.28)' },
 
-  lightBottom: {
-    backgroundColor: Colors.canvas,
-    padding: Spacing.xl,
-    gap: Spacing.xl,
-    flex: 1,
-    paddingBottom: Spacing['5xl'],
-  },
-
-  nextSection: { gap: Spacing.sm },
-  nextLabel: { ...TextStyle.label, color: Colors.textMuted },
+  // ── Next vehicle card ──
   nextCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.sm,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: 'rgba(255,255,255,0.08)',
     padding: Spacing.base,
-    ...Shadow.sm,
+    width: '100%',
+    marginTop: Spacing.sm,
   },
-  nextInfo: { flex: 1 },
-  nextTitle: { ...TextStyle.cardTitle, color: Colors.textPrimary },
-  nextVin: { ...TextStyle.monoSmall, color: Colors.textMuted, marginTop: 2 },
-  nextChevron: { fontSize: 22, color: Colors.textMuted },
+  nextInfo: { flex: 1, gap: 3 },
+  nextLabel: {
+    fontFamily: FontFamily.mono,
+    fontSize: 9,
+    color: 'rgba(255,255,255,0.30)',
+    letterSpacing: 1.5,
+    marginBottom: 2,
+  },
+  nextTitle: {
+    fontFamily: FontFamily.sansBold,
+    fontSize: 15,
+    color: Colors.white,
+  },
+  nextVin: { ...TextStyle.monoSmall, color: 'rgba(255,255,255,0.35)' },
+  nextChevron: { fontSize: 24, color: 'rgba(255,255,255,0.35)' },
 
-  ctas: { gap: Spacing.sm },
+  // ── Footer buttons ──
+  footer: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing['2xl'],
+    paddingTop: Spacing.base,
+    gap: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.06)',
+  },
   primaryBtn: {
     backgroundColor: Colors.accent,
     borderRadius: Radius.lg,
@@ -247,7 +308,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     shadowColor: Colors.accent,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.30,
     shadowRadius: 10,
   },
   primaryBtnText: { fontFamily: FontFamily.sansBold, fontSize: 15, color: Colors.white },
@@ -256,7 +317,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: Radius.lg,
     borderWidth: 1.5,
-    borderColor: Colors.border,
+    borderColor: 'rgba(255,255,255,0.12)',
   },
-  ghostBtnText: { ...TextStyle.cta, color: Colors.textSecondary },
+  ghostBtnText: {
+    fontFamily: FontFamily.sansBold,
+    fontSize: 15,
+    color: 'rgba(255,255,255,0.55)',
+  },
 });

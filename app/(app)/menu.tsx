@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  FlatList, TextInput, ActivityIndicator,
+  FlatList, TextInput, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
@@ -12,6 +12,7 @@ import {
   BottomNav, FilterTabs, SkeletonRow, StatusPill,
 } from '@shared/ui';
 import type { SavedVehicle } from '@features/vehicle/types';
+import { useVehicleImages } from '@features/vehicle/hooks/useVehicleImages';
 
 function getVehicleStatus(_vehicle: SavedVehicle): 'completed' | 'in_progress' | 'pending' {
   return 'pending';
@@ -31,6 +32,7 @@ const STATUS_BAR_COLOR: Record<string, string> = {
 };
 
 function VehicleRow({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () => void }) {
+  const { images } = useVehicleImages(vehicle.id);
   const status = getVehicleStatus(vehicle);
   const title = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Vehículo';
   const vin = vehicle.chassisNumber ?? vehicle.licensePlate ?? '';
@@ -48,7 +50,9 @@ function VehicleRow({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () =
         <StatusPill status={status} />
       </View>
       <View style={rowStyles.right}>
-        <Text style={rowStyles.shots}>0 / 18</Text>
+        <Text style={rowStyles.shots}>
+          {images.length > 0 ? `${images.length} fotos` : 'Sin fotos'}
+        </Text>
         <Text style={rowStyles.date}>{dateStr}</Text>
       </View>
     </TouchableOpacity>
@@ -75,6 +79,7 @@ export default function MenuScreen() {
   const savedVehicles = useVehicleStore((s) => s.savedVehicles);
   const fetchFromApi = useVehicleStore((s) => s.fetchFromApi);
   const isFetching = useVehicleStore((s) => s.isFetching);
+  const fetchError = useVehicleStore((s) => s.fetchError);
 
   useFocusEffect(
     useCallback(() => {
@@ -128,6 +133,12 @@ export default function MenuScreen() {
         )}
       </View>
 
+      {fetchError != null && (
+        <TouchableOpacity style={styles.errorBanner} onPress={() => fetchFromApi()} activeOpacity={0.8}>
+          <Text style={styles.errorBannerText}>{fetchError} · Tocar para reintentar</Text>
+        </TouchableOpacity>
+      )}
+
       {/* Filter tabs */}
       <FilterTabs tabs={TABS} active={activeTab} onChange={setActiveTab} />
 
@@ -148,6 +159,14 @@ export default function MenuScreen() {
         style={styles.list}
         showsVerticalScrollIndicator={false}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={isFetching}
+            onRefresh={fetchFromApi}
+            tintColor={Colors.accent}
+            colors={[Colors.accent]}
+          />
+        }
       />
 
       {/* CTA */}
@@ -205,6 +224,15 @@ const styles = StyleSheet.create({
     ...Shadow.sm,
   },
   searchSpinner: { position: 'absolute', right: Spacing['2xl'] + 8, top: 10 },
+  errorBanner: {
+    marginHorizontal: Spacing.xl,
+    marginBottom: Spacing.sm,
+    backgroundColor: Colors.danger,
+    borderRadius: Radius.sm,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.base,
+  },
+  errorBannerText: { fontFamily: FontFamily.mono, fontSize: 12, color: Colors.white, textAlign: 'center' },
   list: { flex: 1 },
   listContent: { flexGrow: 1, paddingBottom: Spacing.sm },
   separator: { height: 1, backgroundColor: Colors.border, marginLeft: Spacing.base + 4 },

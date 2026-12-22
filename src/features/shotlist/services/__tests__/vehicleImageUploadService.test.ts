@@ -1,57 +1,103 @@
 import { uploadVehicleImage } from '../vehicleImageUploadService';
 
-jest.mock('@shared/api', () => ({
-  apiUpload: jest.fn(),
-  apiFetch: jest.fn(),
-  ApiError: class ApiError extends Error {
-    status: number;
-    body: unknown;
-    constructor(status: number, body: unknown) {
-      super(`API error ${status}`);
-      this.status = status;
-      this.body = body;
-    }
-  },
+const mockUploadAsync = jest.fn();
+
+jest.mock('expo-file-system', () => ({
+  File: jest.fn().mockImplementation((uri: string) => ({ uri })),
+  UploadTask: jest.fn().mockImplementation((_file: unknown, _url: string, _opts: unknown) => ({
+    uploadAsync: mockUploadAsync,
+  })),
+  UploadType: { MULTIPART: 1 },
 }));
 
-const mockApiUpload = (require('@shared/api') as { apiUpload: jest.Mock }).apiUpload;
+jest.mock('@shared/api/config', () => ({
+  getSennaApiUrl: () => 'http://localhost:3000',
+}));
+
+jest.mock('@store/authStore', () => ({
+  useAuthStore: { getState: () => ({ token: 'test-token' }) },
+}));
+
+import { UploadTask } from 'expo-file-system';
+const MockUploadTask = UploadTask as jest.Mock;
 
 beforeEach(() => {
-  mockApiUpload.mockReset();
+  mockUploadAsync.mockReset();
+  MockUploadTask.mockClear();
 });
 
 describe('uploadVehicleImage', () => {
-  it('calls apiUpload with correct path and FormData', async () => {
-    mockApiUpload.mockResolvedValueOnce(undefined);
+  it('creates UploadTask with correct url and options', async () => {
+    mockUploadAsync.mockResolvedValueOnce({ status: 200, body: '{}' });
 
     await uploadVehicleImage('vehicle-123', 'front-34', 'file:///tmp/photo.jpg');
 
-    expect(mockApiUpload).toHaveBeenCalledTimes(1);
-    const [path, formData] = mockApiUpload.mock.calls[0] as [string, FormData];
-    expect(path).toBe('/api/v1/my/vehicles/vehicle-123/images');
-    expect(formData).toBeInstanceOf(FormData);
+    expect(MockUploadTask).toHaveBeenCalledTimes(1);
+    const [, url, options] = MockUploadTask.mock.calls[0] as [unknown, string, Record<string, unknown>];
+    expect(url).toBe('http://localhost:3000/api/v1/my/vehicles/vehicle-123/images');
+    expect(options.fieldName).toBe('file');
   });
 
   it('normalizes a path without file:// prefix before upload', async () => {
-    mockApiUpload.mockResolvedValueOnce(undefined);
+    mockUploadAsync.mockResolvedValueOnce({ status: 200, body: '{}' });
 
-    // Pass raw path WITHOUT file:// — simulates what photo.path returns on device
-    await uploadVehicleImage('vehicle-456', 'rear-45', '/data/user/0/cache/photo.jpg');
+    await uploadVehicleImage('vehicle-456', 'rear-34', '/data/user/0/cache/photo.jpg');
 
-    const [, formData] = mockApiUpload.mock.calls[0] as [string, FormData];
-    // We can't inspect FormData entries in JSDOM easily, but we verify it doesn't throw
-    expect(mockApiUpload).toHaveBeenCalledTimes(1);
-    expect(formData).toBeInstanceOf(FormData);
+    const { File: MockFile } = require('expo-file-system') as { File: jest.Mock };
+    const fileArg = MockFile.mock.calls[MockFile.mock.calls.length - 1]?.[0] as string;
+    expect(fileArg).toBe('file:///data/user/0/cache/photo.jpg');
   });
 
-  it('propagates errors from apiUpload', async () => {
-    const { ApiError } = require('@shared/api') as {
-      ApiError: new (s: number, b: unknown) => Error & { status: number };
-    };
-    mockApiUpload.mockRejectedValueOnce(new ApiError(413, { message: 'Too large' }));
+  it.each([
+    ['front-34', 'exterior'],
+    ['driver-side', 'exterior'],
+    ['rear-34', 'exterior'],
+    ['passenger-side', 'exterior'],
+    ['front-straight', 'exterior'],
+    ['rear-straight', 'exterior'],
+    ['dashboard', 'interior'],
+    ['odometer', 'interior'],
+  ])('maps slug "%s" to image_type "%s"', async (slug, expectedType) => {
+    mockUploadAsync.mockResolvedValueOnce({ status: 200, body: '{}' });
+    MockUploadTask.mockClear();
+
+    await uploadVehicleImage('v-1', slug, 'file:///tmp/photo.jpg');
+
+    const [, , options] = MockUploadTask.mock.calls[0] as [unknown, string, Record<string, unknown>];
+    expect((options.parameters as Record<string, string>)['image_type']).toBe(expectedType);
+  });
+
+  it('throws when server returns a non-2xx status', async () => {
+    mockUploadAsync.mockResolvedValueOnce({ status: 413, body: '{"message":"Too large"}' });
 
     await expect(
       uploadVehicleImage('v-1', 'dashboard', 'file:///tmp/dash.jpg'),
     ).rejects.toMatchObject({ status: 413 });
+  });
+
+  it('propagates network errors from uploadAsync', async () => {
+    mockUploadAsync.mockRejectedValueOnce(new Error('Network request failed'));
+
+    await expect(
+      uploadVehicleImage('v-1', 'front-34', 'file:///tmp/photo.jpg'),
+    ).rejects.toThrow('Network request failed');
+  });
+
+  it('passes shotlist_item_id in parameters when provided', async () => {
+    mockUploadAsync.mockResolvedValueOnce({ status: 200, body: '{}' });
+
+    await uploadVehicleImage('v-1', 'front-34', 'file:///tmp/photo.jpg', 'item-uuid-456');
+
+    const [, , options] = MockUploadTask.mock.calls[0] as [unknown, string, Record<string, unknown>];
+    expect((options.parameters as Record<string, string>)['shotlist_item_id']).toBe('item-uuid-456');
+  });
+
+  it('omits shotlist_item_id when not provided', async () => {
+    mockUploadAsync.mockResolvedValueOnce({ status: 200, body: '{}' });
+
+    await uploadVehicleImage('v-1', 'front-34', 'file:///tmp/photo.jpg');
+
+    const [, , options] = MockUploadTask.mock.calls[0] as [unknown, string, Record<string, unknown>];
+    expect('shotlist_item_id' in (options.parameters as Record<string, string>)).toBe(false);
   });
 });

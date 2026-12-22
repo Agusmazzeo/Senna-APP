@@ -18,12 +18,12 @@ export function useVehicleCatalog(year?: number, make?: string, model?: string) 
 
   useEffect(() => {
     if (year == null || make == null) { setModels([]); return; }
-    catalog.fetchModels(make, year).then(setModels).catch((e) => console.error('[Catalog] fetchModels failed:', e));
+    catalog.fetchModels(year, make).then(setModels).catch((e) => console.error('[Catalog] fetchModels failed:', e));
   }, [year, make]);
 
   useEffect(() => {
     if (year == null || make == null || model == null) { setTrims([]); return; }
-    catalog.fetchTrims(make, model, year).then(setTrims).catch((e) => console.error('[Catalog] fetchTrims failed:', e));
+    catalog.fetchTrims(year, make, model).then(setTrims).catch((e) => console.error('[Catalog] fetchTrims failed:', e));
   }, [year, make, model]);
 
   return { years, makes, models, trims, colors: catalog.COLORS };

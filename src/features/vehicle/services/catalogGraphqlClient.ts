@@ -20,6 +20,10 @@ export async function catalogGql<T>(
 ): Promise<T> {
   const url = useApiConfigStore.getState().catalogApiUrl;
 
+  if (__DEV__) {
+    console.log(`[catalogGql] --> POST ${url}`);
+  }
+
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -158,6 +158,7 @@ export interface VehicleImage {
   vehicle_id: string;
   cdn_url: string;
   image_type: 'exterior' | 'interior' | 'feature' | 'other';
+  shotlist_item_id?: string | null;
   original_filename: string;
   display_order: number;
   is_primary: boolean | null;

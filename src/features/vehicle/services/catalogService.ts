@@ -20,6 +20,30 @@ export const COLOR_HEX_MAP: Record<string, string> = {
   Marrón: '#92400E',
 };
 
+const AVAILABLE_YEARS_QUERY = `
+  query AvailableYears($country: String, $source: String) {
+    availableYears(country: $country, source: $source)
+  }
+`;
+
+const AVAILABLE_MAKES_QUERY = `
+  query AvailableMakes($year: Int, $country: String, $source: String) {
+    availableMakes(year: $year, country: $country, source: $source)
+  }
+`;
+
+const AVAILABLE_MODELS_QUERY = `
+  query AvailableModels($year: Int!, $make: String!, $country: String, $source: String) {
+    availableModels(year: $year, make: $make, country: $country, source: $source)
+  }
+`;
+
+const AVAILABLE_TRIMS_QUERY = `
+  query AvailableTrims($year: Int!, $make: String!, $model: String!, $country: String, $source: String) {
+    availableTrims(year: $year, make: $make, model: $model, country: $country, source: $source)
+  }
+`;
+
 const LIST_CONFIGS_QUERY = `
   query ListConfigs($input: ListVehicleConfigurationsInput!) {
     listVehicleConfigurations(input: $input) {
@@ -101,25 +125,24 @@ async function queryConfigs(input: Record<string, unknown>): Promise<GqlVehicleC
   return data.listVehicleConfigurations.items;
 }
 
-export async function fetchYears(): Promise<number[]> {
-  const items = await queryConfigs({ limit: 5000 });
-  const years = [...new Set(items.map((i) => i.year))];
-  return years.sort((a, b) => b - a);
+export async function fetchYears(country?: string, source?: string): Promise<number[]> {
+  const data = await catalogGql<{ availableYears: number[] }>(AVAILABLE_YEARS_QUERY, { country, source });
+  return [...data.availableYears].sort((a, b) => b - a);
 }
 
-export async function fetchMakes(year: number): Promise<string[]> {
-  const items = await queryConfigs({ yearFrom: year, yearTo: year, limit: 5000 });
-  return [...new Set(items.map((i) => i.make))].sort();
+export async function fetchMakes(year: number, country?: string, source?: string): Promise<string[]> {
+  const data = await catalogGql<{ availableMakes: string[] }>(AVAILABLE_MAKES_QUERY, { year, country, source });
+  return data.availableMakes;
 }
 
-export async function fetchModels(make: string, year: number): Promise<string[]> {
-  const items = await queryConfigs({ make, yearFrom: year, yearTo: year, limit: 5000 });
-  return [...new Set(items.map((i) => i.model))].sort();
+export async function fetchModels(year: number, make: string, country?: string, source?: string): Promise<string[]> {
+  const data = await catalogGql<{ availableModels: string[] }>(AVAILABLE_MODELS_QUERY, { year, make, country, source });
+  return data.availableModels;
 }
 
-export async function fetchTrims(make: string, model: string, year: number): Promise<string[]> {
-  const items = await queryConfigs({ make, model, yearFrom: year, yearTo: year, limit: 5000 });
-  return [...new Set(items.map((i) => i.trim))].sort();
+export async function fetchTrims(year: number, make: string, model: string, country?: string, source?: string): Promise<string[]> {
+  const data = await catalogGql<{ availableTrims: string[] }>(AVAILABLE_TRIMS_QUERY, { year, make, model, country, source });
+  return data.availableTrims;
 }
 
 function mapToCatalogConfig(raw: GqlVehicleConfig): CatalogVehicleConfig {

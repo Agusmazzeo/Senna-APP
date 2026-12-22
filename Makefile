@@ -40,7 +40,7 @@ run-dev:
 	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
 	$(ADB) -s $(DEVICE) reverse tcp:9000 tcp:9000
 	$(ADB) -s $(DEVICE) shell am force-stop $(PACKAGE)
-	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo start --host localhost --dev-client & \
+	EXPO_PUBLIC_APP_ENV=local-dev-catalog $(NODE) $(NPX) expo start --host localhost --dev-client & \
 	until nc -z 127.0.0.1 8081 2>/dev/null; do sleep 1; done; \
 	$(ADB) -s $(DEVICE) shell am start -a android.intent.action.VIEW \
 		-d "senna://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081" $(PACKAGE); \

@@ -22,7 +22,7 @@ export function ShotSuccessOverlay({
     <View style={styles.overlay}>
       {/* Full-screen photo preview */}
       <Image
-        source={{ uri: toFileUri(photoPath) }}
+        source={{ uri: photoPath.startsWith('http') ? photoPath : toFileUri(photoPath) }}
         style={StyleSheet.absoluteFill}
         resizeMode="cover"
       />

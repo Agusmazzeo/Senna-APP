@@ -1,22 +1,34 @@
 import React, { useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList,
-  ActivityIndicator,
+  ActivityIndicator, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useShotlist } from '@features/shotlist/hooks/useShotlist';
 import { useCaptureSessionStore } from '@store/index';
+import { useVehicleImages } from '../hooks/useVehicleImages';
 import { Colors, TextStyle, Spacing, Radius, Shadow, FontFamily, ProgressRing } from '@shared/ui';
 import type { ShotlistItem } from '@features/shotlist/types';
+import { ShotSuccessOverlay } from './ShotSuccessOverlay';
 
 export function PhotoShotlistScreen() {
   const { shotlist, loading, error } = useShotlist();
   const vehicleID = useCaptureSessionStore((s) => s.vehicleID);
   const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
   const setActiveShotlistItemSlug = useCaptureSessionStore((s) => s.setActiveShotlistItemSlug);
+  const setActiveShotlistItemID = useCaptureSessionStore((s) => s.setActiveShotlistItemID);
   const setActiveItemDescription = useCaptureSessionStore((s) => s.setActiveItemDescription);
+  const setShotlistTotal = useCaptureSessionStore((s) => s.setShotlistTotal);
   const clearSession = useCaptureSessionStore((s) => s.clearSession);
+
+  const [previewItem, setPreviewItem] = useState<ShotlistItem | null>(null);
+  const { images: serverImages } = useVehicleImages(vehicleID);
+
+  // Keep the store in sync with the shotlist size so session-summary can detect partial uploads
+  React.useEffect(() => {
+    if (shotlist != null) setShotlistTotal(shotlist.items.length);
+  }, [shotlist, setShotlistTotal]);
 
   if (loading) {
     return (
@@ -43,15 +55,40 @@ export function PhotoShotlistScreen() {
     );
   }
 
+  // Build a lookup: shotlist_item_id → server image
+  const serverImageByItemId = new Map(
+    serverImages
+      .filter((img) => img.shotlist_item_id != null)
+      .map((img) => [img.shotlist_item_id as string, img]),
+  );
+
   const items = shotlist.items;
   const capturedCount = Object.keys(capturedPhotos).length;
   const totalCount = items.length;
-  const firstUncaptured = items.find((item) => capturedPhotos[item.slug] == null);
+
+  // Count items that have either a local capture or a server image
+  const doneCount = items.filter(
+    (item) => capturedPhotos[item.slug] != null || serverImageByItemId.has(item.id),
+  ).length;
+  const displayCount = doneCount;
+
+  const firstUncaptured = items.find(
+    (item) => capturedPhotos[item.slug] == null && !serverImageByItemId.has(item.id),
+  );
 
   function handleCapture(item: ShotlistItem) {
     setActiveShotlistItemSlug(item.slug);
+    setActiveShotlistItemID(item.id);
     setActiveItemDescription(item.description);
     router.push('/(app)/photo-capture');
+  }
+
+  function handleRowPress(item: ShotlistItem) {
+    if (capturedPhotos[item.slug] != null || serverImageByItemId.has(item.id)) {
+      setPreviewItem(item);
+    } else {
+      handleCapture(item);
+    }
   }
 
   async function handleFinish() {
@@ -72,13 +109,13 @@ export function PhotoShotlistScreen() {
           <Text style={styles.vehicleTitle}>Lista de tomas</Text>
           <Text style={styles.vehicleVin}>{vehicleID ?? '—'}</Text>
         </View>
-        <ProgressRing total={totalCount} done={capturedCount} size={48} color={Colors.accent} />
+        <ProgressRing total={totalCount} done={displayCount} size={48} color={Colors.accent} />
       </View>
 
       {/* Section header */}
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Tomas</Text>
-        <Text style={styles.sectionCounter}>{capturedCount} / {totalCount} completadas</Text>
+        <Text style={styles.sectionCounter}>{displayCount} / {totalCount} completadas</Text>
       </View>
 
       {/* Shot list */}
@@ -86,12 +123,15 @@ export function PhotoShotlistScreen() {
         data={items}
         keyExtractor={(item) => item.id}
         renderItem={({ item, index }) => {
-          const done = capturedPhotos[item.slug] != null;
+          const localPhoto = capturedPhotos[item.slug];
+          const serverImage = serverImageByItemId.get(item.id);
+          const done = localPhoto != null || serverImage != null;
+          const photoUri = localPhoto?.uri ?? serverImage?.cdn_url ?? null;
           const isActive = !done && item.slug === firstUncaptured?.slug;
           return (
             <TouchableOpacity
               style={[styles.row, done && styles.rowDone, isActive && styles.rowActive]}
-              onPress={() => handleCapture(item)}
+              onPress={() => handleRowPress(item)}
               activeOpacity={0.7}
             >
               <View style={[
@@ -112,15 +152,26 @@ export function PhotoShotlistScreen() {
                 </Text>
                 {done ? (
                   <Text style={styles.rowMeta}>
-                    {new Date(capturedPhotos[item.slug]!.capturedAt).toLocaleTimeString('es', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {localPhoto != null
+                      ? new Date(localPhoto.capturedAt).toLocaleTimeString('es', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : new Date(serverImage!.created_at).toLocaleTimeString('es', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
                   </Text>
                 ) : item.description ? (
                   <Text style={styles.rowMeta}>{item.description}</Text>
                 ) : null}
               </View>
+              {done && photoUri != null && (
+                <Image
+                  source={{ uri: photoUri }}
+                  style={styles.thumbnail}
+                />
+              )}
             </TouchableOpacity>
           );
         }}
@@ -148,6 +199,24 @@ export function PhotoShotlistScreen() {
             </TouchableOpacity>
           </View>
         }
+      />
+
+      <ShotSuccessOverlay
+        visible={previewItem != null}
+        photoPath={previewItem != null
+          ? (capturedPhotos[previewItem.slug]?.uri
+              ?? serverImageByItemId.get(previewItem.id)?.cdn_url
+              ?? null)
+          : null}
+        shotName={previewItem?.name ?? ''}
+        capturedCount={capturedCount}
+        total={totalCount}
+        onRetake={() => {
+          const item = previewItem!;
+          setPreviewItem(null);
+          handleCapture(item);
+        }}
+        onDone={() => setPreviewItem(null)}
       />
     </SafeAreaView>
   );
@@ -209,6 +278,12 @@ const styles = StyleSheet.create({
   numTextActive: { color: Colors.white },
 
   rowContent: { flex: 1 },
+  thumbnail: {
+    width: 44, height: 44,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.border,
+    flexShrink: 0,
+  },
   rowLabel: { ...TextStyle.cardTitle, color: Colors.textPrimary },
   rowLabelActive: { color: Colors.accent },
   rowLabelDone: { color: Colors.textSecondary },

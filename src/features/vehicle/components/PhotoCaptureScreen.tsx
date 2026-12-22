@@ -23,6 +23,7 @@ export function PhotoCaptureScreen() {
   const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
 
   const slug = useCaptureSessionStore((s) => s.activeShotlistItemSlug);
+  const shotlistItemID = useCaptureSessionStore((s) => s.activeShotlistItemID);
   const description = useCaptureSessionStore((s) => s.activeItemDescription);
   const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
   const setCapturedPhoto = useCaptureSessionStore((s) => s.setCapturedPhoto);
@@ -60,7 +61,7 @@ export function PhotoCaptureScreen() {
 
   function handleKeep() {
     if (slug == null || pendingPhotoPath == null) return;
-    setCapturedPhoto(slug, toFileUri(pendingPhotoPath));
+    setCapturedPhoto(slug, toFileUri(pendingPhotoPath), shotlistItemID ?? undefined);
     setPendingPhotoPath(null);
     setTaking(false);
     router.back();
