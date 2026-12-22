@@ -111,7 +111,12 @@ export function PhotoShotlistScreen() {
                   {item.name}
                 </Text>
                 {done ? (
-                  <Text style={styles.rowMeta}>12.4 MP · ISO 320</Text>
+                  <Text style={styles.rowMeta}>
+                    {new Date(capturedPhotos[item.slug]!.capturedAt).toLocaleTimeString('es', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </Text>
                 ) : item.description ? (
                   <Text style={styles.rowMeta}>{item.description}</Text>
                 ) : null}

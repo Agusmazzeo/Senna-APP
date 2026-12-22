@@ -6,7 +6,7 @@ interface CaptureSessionState {
   vehicleID: string | null;
   activeShotlistItemSlug: string | null;
   activeItemDescription: string | null;
-  capturedPhotos: Record<string, { uri: string }>;
+  capturedPhotos: Record<string, { uri: string; capturedAt: number }>;
   approvalStatus: Record<string, ApprovalStatus>;
   setVehicleID: (id: string) => void;
   setActiveShotlistItemSlug: (slug: string | null) => void;
@@ -27,7 +27,7 @@ export const useCaptureSessionStore = create<CaptureSessionState>()((set) => ({
   setActiveItemDescription: (description) => set({ activeItemDescription: description }),
   setCapturedPhoto: (slug, uri) =>
     set((state) => ({
-      capturedPhotos: { ...state.capturedPhotos, [slug]: { uri } },
+      capturedPhotos: { ...state.capturedPhotos, [slug]: { uri, capturedAt: Date.now() } },
     })),
   setApprovalStatus: (slug, status) =>
     set((state) => ({
