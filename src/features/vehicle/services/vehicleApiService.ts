@@ -1,5 +1,5 @@
 import { apiFetch } from '@shared/api';
-import type { VehicleDraft, ApiVehicle } from '../types';
+import type { VehicleDraft, ApiVehicle, VehicleImage } from '../types';
 
 export async function createVehicle(draft: VehicleDraft): Promise<ApiVehicle> {
   const body: Record<string, unknown> = {
@@ -41,4 +41,8 @@ export async function listMyVehicles(): Promise<ApiVehicle[]> {
 
 export async function getVehicle(id: string): Promise<ApiVehicle> {
   return apiFetch<ApiVehicle>(`/api/v1/my/vehicles/${id}`);
+}
+
+export async function getVehicleImages(vehicleID: string): Promise<VehicleImage[]> {
+  return apiFetch<VehicleImage[]>(`/api/v1/my/vehicles/${vehicleID}/images`);
 }

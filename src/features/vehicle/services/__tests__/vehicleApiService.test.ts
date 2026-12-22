@@ -1,12 +1,12 @@
-import { createVehicle, listMyVehicles, getVehicle } from '../vehicleApiService';
+import { createVehicle, listMyVehicles, getVehicle, getVehicleImages } from '../vehicleApiService';
 import { toSavedVehicle } from '../../types';
 
 jest.mock('@shared/api', () => ({
   apiFetch: jest.fn(),
+  apiUpload: jest.fn(),
   ApiError: class ApiError extends Error {
-    status: number;
-    body: unknown;
-    constructor(status: number, body: unknown) { super(); this.status = status; this.body = body; }
+    status: number; body: unknown;
+    constructor(status: number, body: unknown) { super(`API error ${status}`); this.status = status; this.body = body; }
   },
 }));
 
@@ -155,5 +155,30 @@ describe('getVehicle', () => {
     const { ApiError } = require('@shared/api');
     mockApiFetch.mockRejectedValueOnce(new ApiError(404, { message: 'Not found' }));
     await expect(getVehicle('bad-id')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('getVehicleImages', () => {
+  it('calls GET /api/v1/my/vehicles/:id/images', async () => {
+    mockApiFetch.mockResolvedValueOnce([]);
+    await getVehicleImages('vehicle-123');
+    expect(mockApiFetch).toHaveBeenCalledWith('/api/v1/my/vehicles/vehicle-123/images');
+  });
+
+  it('returns the array from the API', async () => {
+    const mockImages = [
+      { id: 'img-1', vehicle_id: 'vehicle-123', cdn_url: 'https://cdn.example.com/img.jpg',
+        image_type: 'exterior', original_filename: 'front-34.jpg', display_order: 0,
+        is_primary: true, created_at: '2026-12-21T00:00:00Z' },
+    ];
+    mockApiFetch.mockResolvedValueOnce(mockImages);
+    const result = await getVehicleImages('vehicle-123');
+    expect(result).toHaveLength(1);
+    expect(result[0]!.cdn_url).toBe('https://cdn.example.com/img.jpg');
+  });
+
+  it('propagates API errors', async () => {
+    mockApiFetch.mockRejectedValueOnce(new Error('Network error'));
+    await expect(getVehicleImages('v-1')).rejects.toThrow('Network error');
   });
 });

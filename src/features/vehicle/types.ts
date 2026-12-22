@@ -153,6 +153,17 @@ export interface ApiVehicle {
   catalog_config?: ApiCatalogConfig | null;
 }
 
+export interface VehicleImage {
+  id: string;
+  vehicle_id: string;
+  cdn_url: string;
+  image_type: 'exterior' | 'interior' | 'feature' | 'other';
+  original_filename: string;
+  display_order: number;
+  is_primary: boolean | null;
+  created_at: string;
+}
+
 export function toSavedVehicle(v: ApiVehicle): SavedVehicle {
   return {
     id: v.id,
