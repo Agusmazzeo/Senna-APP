@@ -14,6 +14,7 @@ import { ProgressRing } from '@shared/ui';
 import { getVehicle } from '../services/vehicleApiService';
 import type { ApiVehicle } from '../types';
 import { LicensePlate } from './LicensePlate';
+import { useVehicleImages } from '../hooks/useVehicleImages';
 
 const TOTAL_SHOTS = 18;
 
@@ -75,6 +76,7 @@ export function VehicleDetailScreen() {
   const approvalStatus = useCaptureSessionStore((s) => s.approvalStatus);
   const setVehicleID = useCaptureSessionStore((s) => s.setVehicleID);
   const [apiVehicle, setApiVehicle] = useState<ApiVehicle | null>(null);
+  const { images: vehicleImages } = useVehicleImages(id ?? null);
 
   useEffect(() => {
     if (!id) return;
@@ -291,15 +293,25 @@ export function VehicleDetailScreen() {
         </View>
 
         {/* ── 5. Fotos capturadas ──────────────────────────────────────────── */}
-        {capturedCount > 0 && (
+        {(capturedCount > 0 || vehicleImages.length > 0) && (
           <View style={styles.card}>
             <View style={styles.cardHeader}>
               <View style={styles.cardAccentBar} />
               <Text style={styles.cardTitle}>Fotos capturadas</Text>
-              <Text style={styles.cardCount}>{capturedCount} de {TOTAL_SHOTS}</Text>
+              <Text style={styles.cardCount}>
+                {capturedCount > 0 ? `${capturedCount} de ${TOTAL_SHOTS}` : `${vehicleImages.length} subidas`}
+              </Text>
             </View>
             <FlatList
-              data={thumbData}
+              data={
+                capturedCount > 0
+                  ? thumbData
+                  : vehicleImages.map((img) => ({
+                      key: img.id,
+                      uri: img.cdn_url,
+                      approved: img.is_primary === true,
+                    }))
+              }
               horizontal
               keyExtractor={(item) => item.key}
               showsHorizontalScrollIndicator={false}
@@ -319,7 +331,7 @@ export function VehicleDetailScreen() {
                 </View>
               )}
               ListFooterComponent={
-                pendingCount > 0 ? (
+                capturedCount > 0 && pendingCount > 0 ? (
                   <View style={styles.thumbGhost}>
                     <Text style={styles.thumbGhostNum}>+{pendingCount}</Text>
                     <Text style={styles.thumbGhostLabel}>pendientes</Text>
