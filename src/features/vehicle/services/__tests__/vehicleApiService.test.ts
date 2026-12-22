@@ -159,10 +159,10 @@ describe('getVehicle', () => {
 });
 
 describe('getVehicleImages', () => {
-  it('calls GET /api/v1/my/vehicles/:id/images', async () => {
+  it('calls GET /api/v1/vehicles/:id/images', async () => {
     mockApiFetch.mockResolvedValueOnce([]);
     await getVehicleImages('vehicle-123');
-    expect(mockApiFetch).toHaveBeenCalledWith('/api/v1/my/vehicles/vehicle-123/images');
+    expect(mockApiFetch).toHaveBeenCalledWith('/api/v1/vehicles/vehicle-123/images');
   });
 
   it('returns the array from the API', async () => {
