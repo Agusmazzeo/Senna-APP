@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
-  FlatList, Modal, useWindowDimensions,
+  FlatList, Modal, useWindowDimensions, Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -103,6 +103,7 @@ export function VehicleDetailScreen() {
   const [apiVehicle, setApiVehicle] = useState<ApiVehicle | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [lightboxKey, setLightboxKey] = useState(0);
+  const [featuresExpanded, setFeaturesExpanded] = useState(false);
   const lightboxRef = useRef<FlatList<{ key: string; uri: string | null; isPrimary: boolean }> | null>(null);
   const { width: screenWidth } = useWindowDimensions();
 
@@ -172,19 +173,34 @@ export function VehicleDetailScreen() {
     powertrain?.engineHp != null ? `${powertrain.engineHp} hp` : null,
   ].filter(Boolean).join(' · ') || '—';
 
-  const specs: { label: string; value: string; mono?: boolean }[] = [
-    { label: 'Año',              value: vehicle.year != null ? String(vehicle.year) : '—', mono: true },
-    { label: 'Marca',            value: vehicle.make ?? '—' },
-    { label: 'Modelo',           value: vehicle.model ?? '—' },
-    { label: 'Versión',          value: vehicle.trim ?? pc?.trim ?? '—' },
-    { label: 'Color exterior',   value: vehicle.color ?? apiVehicle?.exterior_color ?? '—' },
-    { label: 'Color interior',   value: apiVehicle?.interior_color ?? '—' },
-    { label: 'Motor',            value: motorStr, mono: true },
-    { label: 'Transmisión',      value: powertrain?.transmissionType ?? '—' },
-    { label: 'Kilometraje',      value: vehicle.odometer != null ? `${vehicle.odometer.toLocaleString('es')} km` : '—', mono: true },
-    { label: 'Tracción',         value: powertrain?.drivetrain ?? '—', mono: true },
-    { label: 'Combustible',      value: powertrain?.engineFuelType ?? '—' },
-    { label: 'No. de puertas',   value: body?.doorCount != null ? String(body.doorCount) : '—', mono: true },
+  const specGroups: { title: string; specs: { label: string; value: string; mono?: boolean }[] }[] = [
+    {
+      title: 'Identidad',
+      specs: [
+        { label: 'Año',      value: vehicle.year != null ? String(vehicle.year) : '—', mono: true },
+        { label: 'Marca',    value: vehicle.make ?? '—' },
+        { label: 'Modelo',   value: vehicle.model ?? '—' },
+        { label: 'Versión',  value: vehicle.trim ?? pc?.trim ?? '—' },
+      ],
+    },
+    {
+      title: 'Colores',
+      specs: [
+        { label: 'Color exterior', value: vehicle.color ?? apiVehicle?.exterior_color ?? '—' },
+        { label: 'Color interior', value: apiVehicle?.interior_color ?? '—' },
+      ],
+    },
+    {
+      title: 'Mecánica',
+      specs: [
+        { label: 'Motor',          value: motorStr },
+        { label: 'Transmisión',    value: powertrain?.transmissionType ?? '—' },
+        { label: 'Tracción',       value: powertrain?.drivetrain ?? '—' },
+        { label: 'Combustible',    value: powertrain?.engineFuelType ?? '—' },
+        { label: 'Kilometraje',    value: vehicle.odometer != null ? `${vehicle.odometer.toLocaleString('es')} km` : '—', mono: true },
+        { label: 'No. de puertas', value: body?.doorCount != null ? String(body.doorCount) : '—', mono: true },
+      ],
+    },
   ];
 
   // ── Actions ────────────────────────────────────────────────────────────────
@@ -197,12 +213,6 @@ export function VehicleDetailScreen() {
     router.push('/(app)/session-review');
   }
 
-  function handleViewFeatures() {
-    router.push({
-      pathname: '/(app)/vehicle-features',
-      params: { id, features: JSON.stringify(features) },
-    });
-  }
 
   function handleCapture360Video() {
     router.push({
@@ -221,14 +231,27 @@ export function VehicleDetailScreen() {
     }
   }
 
-  async function handleDeleteVideo() {
+  function handleDeleteVideo() {
     if (!id) return;
-    try {
-      await apiFetch(`/api/v1/my/vehicles/${id}/video`, { method: 'DELETE' });
-      refetchVideo();
-    } catch (e: unknown) {
-      console.error('Delete video failed:', e);
-    }
+    Alert.alert(
+      '¿Eliminar el video?',
+      'Esta acción no se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiFetch(`/api/v1/my/vehicles/${id}/video`, { method: 'DELETE' });
+              refetchVideo();
+            } catch (e: unknown) {
+              console.error('Delete video failed:', e);
+            }
+          },
+        },
+      ],
+    );
   }
 
   async function handleUploadVideo() {
@@ -313,9 +336,85 @@ export function VehicleDetailScreen() {
               </View>
             )}
           </View>
+
+          {/* Compact progress indicator */}
+          {displayCount > 0 && (
+            <View style={styles.heroProgress}>
+              <Text style={styles.heroProgressText}>{displayCount}/{TOTAL_SHOTS} fotos</Text>
+              <View style={styles.heroProgressTrack}>
+                <View
+                  style={[
+                    styles.heroProgressFill,
+                    { width: `${Math.round((displayCount / TOTAL_SHOTS) * 100)}%` },
+                  ]}
+                />
+              </View>
+            </View>
+          )}
         </View>
 
-        {/* ── 1b. Photo gallery strip ───────────────────────────────────── */}
+        {/* ── 2. Sesión fotográfica (primary action — above fold) ────────── */}
+        <View style={[styles.card, styles.sessionCard]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardAccentBar} />
+            <Text style={styles.cardTitle}>Sesión fotográfica</Text>
+          </View>
+          <View style={styles.sessionBody}>
+            {/* Ring + stats */}
+            <View style={styles.sessionProgressRow}>
+              <View style={styles.ringWrap}>
+                <ProgressRing
+                  total={TOTAL_SHOTS}
+                  done={displayCount}
+                  size={72}
+                  color={Colors.accent}
+                />
+                <Text style={styles.ringFraction}>{displayCount}/{TOTAL_SHOTS}</Text>
+                <Text style={styles.ringSub}>tomas</Text>
+              </View>
+              <View style={styles.sessionStats}>
+                <View style={styles.statRow}>
+                  <Text style={styles.statLabel}>
+                    {capturedCount > 0 ? 'Capturadas' : 'Subidas'}
+                  </Text>
+                  <Text style={[styles.statVal, { color: Colors.success }]}>{displayCount}</Text>
+                </View>
+                {capturedCount > 0 && (
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>Descartadas</Text>
+                    <Text style={[styles.statVal, { color: Colors.textMuted }]}>{discardedCount}</Text>
+                  </View>
+                )}
+                <View style={styles.statRow}>
+                  <Text style={styles.statLabel}>Pendientes</Text>
+                  <Text style={[styles.statVal, { color: Colors.warning }]}>{displayPending}</Text>
+                </View>
+                {/* Linear progress bar */}
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${Math.round((displayCount / TOTAL_SHOTS) * 100)}%` },
+                    ]}
+                  />
+                </View>
+              </View>
+            </View>
+
+            {/* CTA */}
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleStartCapture} activeOpacity={0.85}>
+              <Text style={styles.btnPrimaryText}>{displayCount === 0 ? 'Iniciar sesión fotográfica' : 'Continuar sesión'}</Text>
+            </TouchableOpacity>
+
+            {capturedCount > 0 && (
+              <TouchableOpacity onPress={handleReviewPhotos} activeOpacity={0.7}>
+                <Text style={styles.btnLink}>Revisar fotos capturadas</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {/* ── 2b. Photo gallery strip (adjacent to session controls) ──────── */}
         {hasPhotos && (
           <View style={styles.galleryBg}>
             <View style={styles.galleryHeader}>
@@ -373,32 +472,7 @@ export function VehicleDetailScreen() {
           </View>
         )}
 
-        {/* ── 2. Datos del vehículo ────────────────────────────────────────── */}
-        <View style={[styles.card, styles.cardSection]}>
-          <View style={styles.cardHeader}>
-            <View style={styles.cardAccentBar} />
-            <Text style={styles.cardTitle}>Datos del vehículo</Text>
-          </View>
-          {specs.map((s, i) => (
-            <SpecRow key={s.label} label={s.label} value={s.value} mono={s.mono} odd={i % 2 === 0} />
-          ))}
-        </View>
-
-        {/* ── 3. Equipamiento ─────────────────────────────────────────────── */}
-        {features.length > 0 && (
-          <TouchableOpacity
-            style={[styles.card, styles.cardSection, styles.equipRow]}
-            onPress={handleViewFeatures}
-            activeOpacity={0.75}
-          >
-            <View style={styles.cardAccentBar} />
-            <Text style={styles.equipTitle}>Equipamiento</Text>
-            <Text style={styles.equipCount}>{features.length} ítems</Text>
-            <Text style={styles.equipChevron}>›</Text>
-          </TouchableOpacity>
-        )}
-
-        {/* ── 3b. Video 360 section ───────────────────────────────────────── */}
+        {/* ── 3. Video 360 section ─────────────────────────────────────────── */}
         <View style={[styles.card, styles.cardSection]}>
           <View style={styles.cardHeader}>
             <View style={styles.cardAccentBar} />
@@ -510,68 +584,52 @@ export function VehicleDetailScreen() {
           )}
         </View>
 
-        {/* ── 4. Sesión fotográfica ────────────────────────────────────────── */}
-        <View style={[styles.card, styles.sessionCard]}>
+        {/* ── 4. Datos del vehículo ────────────────────────────────────────── */}
+        <View style={[styles.card, styles.cardSection]}>
           <View style={styles.cardHeader}>
             <View style={styles.cardAccentBar} />
-            <Text style={styles.cardTitle}>Sesión fotográfica</Text>
+            <Text style={styles.cardTitle}>Datos del vehículo</Text>
           </View>
-          <View style={styles.sessionBody}>
-            {/* Ring + stats */}
-            <View style={styles.sessionProgressRow}>
-              <View style={styles.ringWrap}>
-                <ProgressRing
-                  total={TOTAL_SHOTS}
-                  done={displayCount}
-                  size={72}
-                  color={Colors.accent}
-                />
-                <Text style={styles.ringFraction}>{displayCount}/{TOTAL_SHOTS}</Text>
-                <Text style={styles.ringSub}>tomas</Text>
+          {specGroups.map((group) => (
+            <View key={group.title}>
+              <View style={styles.specGroupHeader}>
+                <Text style={styles.specGroupTitle}>{group.title}</Text>
               </View>
-              <View style={styles.sessionStats}>
-                <View style={styles.statRow}>
-                  <Text style={styles.statLabel}>
-                    {capturedCount > 0 ? 'Capturadas' : 'Subidas'}
-                  </Text>
-                  <Text style={[styles.statVal, { color: Colors.success }]}>{displayCount}</Text>
-                </View>
-                {capturedCount > 0 && (
-                  <View style={styles.statRow}>
-                    <Text style={styles.statLabel}>Descartadas</Text>
-                    <Text style={[styles.statVal, { color: Colors.textMuted }]}>{discardedCount}</Text>
-                  </View>
-                )}
-                <View style={styles.statRow}>
-                  <Text style={styles.statLabel}>Pendientes</Text>
-                  <Text style={[styles.statVal, { color: Colors.warning }]}>{displayPending}</Text>
-                </View>
-                {/* Linear progress bar */}
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      { width: `${Math.round((displayCount / TOTAL_SHOTS) * 100)}%` },
-                    ]}
-                  />
-                </View>
-              </View>
+              {group.specs.map((s, i) => (
+                <SpecRow key={s.label} label={s.label} value={s.value} mono={s.mono} odd={i % 2 === 0} />
+              ))}
             </View>
-
-            {/* CTA */}
-            <TouchableOpacity style={styles.btnPrimary} onPress={handleStartCapture} activeOpacity={0.85}>
-              <Text style={styles.btnPrimaryText}>Continuar sesión</Text>
-            </TouchableOpacity>
-
-            {capturedCount > 0 && (
-              <TouchableOpacity onPress={handleReviewPhotos} activeOpacity={0.7}>
-                <Text style={styles.btnLink}>Revisar fotos capturadas</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          ))}
         </View>
 
-        {/* ── 5. Notas ─────────────────────────────────────────────────────── */}
+        {/* ── 5. Equipamiento ──────────────────────────────────────────────── */}
+        {features.length > 0 && (
+          <View style={[styles.card, styles.cardSection]}>
+            <TouchableOpacity
+              style={styles.equipRow}
+              onPress={() => setFeaturesExpanded((v) => !v)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.cardAccentBar} />
+              <Text style={styles.equipTitle}>Equipamiento</Text>
+              <Text style={styles.equipCount}>{features.length} ítems</Text>
+              <Text style={styles.equipChevron}>{featuresExpanded ? '▴' : '▾'}</Text>
+            </TouchableOpacity>
+            {featuresExpanded && (
+              <View style={styles.equipList}>
+                {features.map((feature, i) => (
+                  <View key={feature} style={[styles.equipItem, i % 2 === 0 && styles.specRowOdd]}>
+                    <View style={styles.equipDot} />
+                    <Text style={styles.equipItemText}>{feature}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* ── 5. Notas — TODO: hidden until edit functionality is implemented ── */}
+        {false && (
         <View style={[styles.card, styles.cardSection]}>
           <View style={styles.cardHeader}>
             <View style={styles.cardAccentBar} />
@@ -586,6 +644,7 @@ export function VehicleDetailScreen() {
             </View>
           </View>
         </View>
+        )}
 
         <View style={styles.bottomSafe} />
       </ScrollView>
@@ -774,6 +833,32 @@ const styles = StyleSheet.create({
   },
   heroImageSub: { ...TextStyle.monoSmall, color: 'rgba(255,255,255,0.18)' },
 
+  // ── Hero progress indicator ──
+  heroProgress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
+  },
+  heroProgressText: {
+    ...TextStyle.caption,
+    color: 'rgba(255,255,255,0.6)',
+    fontFamily: FontFamily.monoMedium,
+  },
+  heroProgressTrack: {
+    flex: 1,
+    height: 3,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  heroProgressFill: {
+    height: '100%',
+    backgroundColor: Colors.accent,
+    borderRadius: 2,
+  },
+
   // ── Cards ──
   card: {
     backgroundColor: Colors.surface,
@@ -823,6 +908,24 @@ const styles = StyleSheet.create({
   specValue: { ...TextStyle.body, color: Colors.textPrimary, fontFamily: FontFamily.sansMedium, textAlign: 'right', flexShrink: 1 },
   specValueMono: { fontFamily: FontFamily.mono, fontSize: 13 },
 
+  // ── Spec groups ──
+  specGroupHeader: {
+    paddingHorizontal: Spacing.base,
+    paddingTop: Spacing.base,
+    paddingBottom: Spacing.sm,
+    backgroundColor: Colors.accentLight,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(14,165,233,0.15)',
+  },
+  specGroupTitle: {
+    ...TextStyle.caption,
+    color: Colors.accent,
+    fontFamily: FontFamily.sansSemiBold,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+
   // ── Session progress ──
   sessionBody: { padding: Spacing.base },
   sessionProgressRow: {
@@ -869,8 +972,13 @@ const styles = StyleSheet.create({
 
   // ── Photo gallery strip ──
   galleryBg: {
-    backgroundColor: HERO_BG,
+    backgroundColor: Colors.surface,
     paddingBottom: Spacing.xl,
+    marginHorizontal: Spacing.base,
+    marginTop: Spacing.sm,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
+    ...Shadow.card,
   },
   galleryHeader: {
     flexDirection: 'row',
@@ -882,7 +990,7 @@ const styles = StyleSheet.create({
   },
   galleryLabel: {
     ...TextStyle.label,
-    color: 'rgba(255,255,255,0.45)',
+    color: Colors.textSecondary,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
     flex: 1,
@@ -909,10 +1017,10 @@ const styles = StyleSheet.create({
     height: 148,
     borderRadius: Radius.md,
     overflow: 'hidden',
-    backgroundColor: '#243044',
+    backgroundColor: Colors.canvas,
   },
   galleryCardImage: { width: 220, height: 148 },
-  galleryCardPlaceholder: { backgroundColor: '#243044' },
+  galleryCardPlaceholder: { backgroundColor: Colors.canvas },
   galleryPrimaryBadge: {
     position: 'absolute',
     top: 8,
@@ -931,9 +1039,9 @@ const styles = StyleSheet.create({
     width: 220,
     height: 148,
     borderRadius: Radius.md,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: 'rgba(15,25,35,0.03)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(15,25,35,0.10)',
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
@@ -942,11 +1050,11 @@ const styles = StyleSheet.create({
   galleryGhostNum: {
     fontFamily: FontFamily.monoMedium,
     fontSize: 20,
-    color: 'rgba(255,255,255,0.3)',
+    color: Colors.textMuted,
   },
   galleryGhostLabel: {
     ...TextStyle.caption,
-    color: 'rgba(255,255,255,0.3)',
+    color: Colors.textMuted,
   },
 
   videoLoadingPlaceholder: {
@@ -999,7 +1107,34 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   equipCount: { ...TextStyle.monoSmall, color: Colors.textMuted },
-  equipChevron: { fontSize: 20, color: Colors.textMuted, lineHeight: 22 },
+  equipChevron: { fontSize: 14, color: Colors.textMuted, lineHeight: 20 },
+
+  // ── Equipamiento expanded list ──
+  equipList: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(15,25,35,0.07)',
+  },
+  equipItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(15,25,35,0.06)',
+  },
+  equipDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Colors.accent,
+    flexShrink: 0,
+  },
+  equipItemText: {
+    ...TextStyle.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
 
   // ── Video 360 ──
   videoUploadLabel: {
