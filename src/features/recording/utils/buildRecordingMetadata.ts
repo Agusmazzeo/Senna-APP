@@ -9,6 +9,7 @@ interface BuildParams {
   sensorLog: SensorSample[];
   gpsTrack: GPSPoint[];
   detectionEvents: DetectionEvent[];
+  vehicleId?: string | null;
 }
 
 export function buildRecordingMetadata(params: BuildParams): RecordingMetadata {
@@ -29,7 +30,7 @@ export function buildRecordingMetadata(params: BuildParams): RecordingMetadata {
 
   return {
     id,
-    vehicleId: null,
+    vehicleId: params.vehicleId ?? null,
     createdAt: new Date(startedAt).toISOString(),
     durationSeconds,
     videoPath: `file://${videoPath}`,

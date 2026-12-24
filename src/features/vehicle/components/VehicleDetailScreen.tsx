@@ -15,6 +15,12 @@ import { getVehicle } from '../services/vehicleApiService';
 import type { ApiVehicle } from '../types';
 import { LicensePlate } from './LicensePlate';
 import { useVehicleImages } from '../hooks/useVehicleImages';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVehicleVideo } from '../hooks/useVehicleVideo';
+import { apiFetch } from '@shared/api/client';
+import { useRecordingStore } from '@store/recordingStore';
+import { useVehicleVideoStore } from '@store/vehicleVideoStore';
+import { uploadVehicleVideo } from '@features/recording/services/vehicleVideoUploadService';
 
 const TOTAL_SHOTS = 18;
 
@@ -67,6 +73,25 @@ function SpecRow({ label, value, mono = false, odd }: {
   );
 }
 
+// ── Video section ─────────────────────────────────────────────────────────────
+
+function VideoSection({ cdnUrl }: { cdnUrl: string }) {
+  const player = useVideoPlayer(cdnUrl, (p) => {
+    p.loop = false;
+  });
+
+  return (
+    <View style={styles.videoPlayerWrap}>
+      <VideoView
+        player={player}
+        style={styles.videoPlayer}
+        allowsPictureInPicture
+        nativeControls
+      />
+    </View>
+  );
+}
+
 // ── Main screen ───────────────────────────────────────────────────────────────
 
 export function VehicleDetailScreen() {
@@ -89,6 +114,15 @@ export function VehicleDetailScreen() {
     },
   ).current;
   const { images: vehicleImages } = useVehicleImages(id ?? null);
+  const { video: vehicleVideo, loading: videoLoading, refetch: refetchVideo } = useVehicleVideo(id ?? null);
+
+  const savedRecordings = useRecordingStore((s) => s.savedRecordings);
+  const latestRecordingForVehicle = savedRecordings.find((r) => r.vehicleId === id);
+
+  const videoUploadStatus = useVehicleVideoStore((s) => s.uploadStatus);
+  const setVideoUploadStatus = useVehicleVideoStore((s) => s.setUploadStatus);
+  const setVideoUploadError = useVehicleVideoStore((s) => s.setUploadError);
+  const resetVideoUpload = useVehicleVideoStore((s) => s.reset);
 
   useEffect(() => {
     if (!id) return;
@@ -168,6 +202,51 @@ export function VehicleDetailScreen() {
       pathname: '/(app)/vehicle-features',
       params: { id, features: JSON.stringify(features) },
     });
+  }
+
+  function handleCapture360Video() {
+    router.push({
+      pathname: '/(app)/record',
+      params: { vehicleId: id },
+    });
+  }
+
+  async function handleSubmitVideo() {
+    if (!id) return;
+    try {
+      await apiFetch(`/api/v1/my/vehicles/${id}/video/submit`, { method: 'POST' });
+      refetchVideo();
+    } catch (e: unknown) {
+      console.error('Submit video failed:', e);
+    }
+  }
+
+  async function handleDeleteVideo() {
+    if (!id) return;
+    try {
+      await apiFetch(`/api/v1/my/vehicles/${id}/video`, { method: 'DELETE' });
+      refetchVideo();
+    } catch (e: unknown) {
+      console.error('Delete video failed:', e);
+    }
+  }
+
+  async function handleUploadVideo() {
+    if (!id || !latestRecordingForVehicle) return;
+    setVideoUploadStatus('uploading');
+    try {
+      await uploadVehicleVideo(
+        id,
+        latestRecordingForVehicle.videoPath,
+        latestRecordingForVehicle.sidecarPath,
+        latestRecordingForVehicle.durationSeconds,
+      );
+      setVideoUploadStatus('success');
+      refetchVideo();
+    } catch (e: any) {
+      setVideoUploadStatus('error');
+      setVideoUploadError(e?.message ?? 'Upload failed');
+    }
   }
 
   // ── Gallery data ───────────────────────────────────────────────────────────
@@ -318,6 +397,118 @@ export function VehicleDetailScreen() {
             <Text style={styles.equipChevron}>›</Text>
           </TouchableOpacity>
         )}
+
+        {/* ── 3b. Video 360 section ───────────────────────────────────────── */}
+        <View style={[styles.card, styles.cardSection]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardAccentBar} />
+            <Text style={styles.cardTitle}>Video 360</Text>
+          </View>
+
+          {videoLoading ? (
+            <View style={styles.videoSection}>
+              <View style={styles.videoLoadingPlaceholder} />
+            </View>
+          ) : !vehicleVideo ? (
+            latestRecordingForVehicle ? (
+              <View style={styles.videoSection}>
+                <Text style={styles.videoUploadLabel}>
+                  Video grabado listo para subir
+                </Text>
+                {videoUploadStatus === 'uploading' ? (
+                  <View style={styles.videoCaptureBtn}>
+                    <Text style={styles.videoCaptureBtnText}>Subiendo...</Text>
+                  </View>
+                ) : videoUploadStatus === 'error' ? (
+                  <>
+                    <Text style={{ color: '#EF4444', marginBottom: 8, textAlign: 'center' }}>
+                      Error al subir. Intenta de nuevo.
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.videoCaptureBtn}
+                      onPress={handleUploadVideo}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.videoCaptureBtnText}>Reintentar</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.videoCaptureBtn}
+                    onPress={handleUploadVideo}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.videoCaptureBtnText}>Subir Video 360</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.videoCaptureBtn}
+                onPress={handleCapture360Video}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.videoCaptureBtnText}>Capturar Video 360</Text>
+              </TouchableOpacity>
+            )
+          ) : (
+            <View style={styles.videoSection}>
+              {vehicleVideo.status === 'uploaded' && (
+                <>
+                  <VideoSection cdnUrl={vehicleVideo.cdn_url} />
+                  <View style={styles.videoActions}>
+                    <TouchableOpacity
+                      style={styles.videoSubmitBtn}
+                      onPress={handleSubmitVideo}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.videoSubmitBtnText}>Enviar para procesamiento</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.videoDeleteBtn}
+                      onPress={handleDeleteVideo}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.videoDeleteBtnText}>Eliminar</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+              {vehicleVideo.status === 'processing' && (
+                <View style={styles.videoStatusRow}>
+                  <View style={[styles.pill, { backgroundColor: 'rgba(245,158,11,0.15)', borderColor: 'rgba(245,158,11,0.30)' }]}>
+                    <View style={[styles.pillDot, { backgroundColor: Colors.warning }]} />
+                    <Text style={[styles.pillText, { color: Colors.warning }]}>Procesando...</Text>
+                  </View>
+                  <VideoSection cdnUrl={vehicleVideo.cdn_url} />
+                </View>
+              )}
+              {vehicleVideo.status === 'processed' && (
+                <View style={styles.videoStatusRow}>
+                  <View style={[styles.pill, { backgroundColor: 'rgba(16,185,129,0.15)', borderColor: 'rgba(16,185,129,0.30)' }]}>
+                    <View style={[styles.pillDot, { backgroundColor: Colors.success }]} />
+                    <Text style={[styles.pillText, { color: Colors.success }]}>Procesado</Text>
+                  </View>
+                </View>
+              )}
+              {vehicleVideo.status === 'failed' && (
+                <View style={styles.videoStatusRow}>
+                  <View style={[styles.pill, { backgroundColor: 'rgba(239,68,68,0.15)', borderColor: 'rgba(239,68,68,0.30)' }]}>
+                    <View style={[styles.pillDot, { backgroundColor: '#EF4444' }]} />
+                    <Text style={[styles.pillText, { color: '#EF4444' }]}>Error</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.videoDeleteBtn}
+                    onPress={handleDeleteVideo}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.videoDeleteBtnText}>Eliminar y reintentar</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
 
         {/* ── 4. Sesión fotográfica ────────────────────────────────────────── */}
         <View style={[styles.card, styles.sessionCard]}>
@@ -758,6 +949,14 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.3)',
   },
 
+  videoLoadingPlaceholder: {
+    height: 48,
+    backgroundColor: 'rgba(15,25,35,0.06)',
+    borderRadius: Radius.md,
+    marginHorizontal: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+
   // ── Notas ──
   notasBody: { padding: Spacing.base },
   notasField: {
@@ -801,6 +1000,76 @@ const styles = StyleSheet.create({
   },
   equipCount: { ...TextStyle.monoSmall, color: Colors.textMuted },
   equipChevron: { fontSize: 20, color: Colors.textMuted, lineHeight: 22 },
+
+  // ── Video 360 ──
+  videoUploadLabel: {
+    textAlign: 'center',
+    fontFamily: FontFamily.sansMedium,
+    fontSize: 14,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  videoCaptureBtn: {
+    backgroundColor: Colors.accent,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    marginHorizontal: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  videoCaptureBtnText: {
+    color: '#FFFFFF',
+    fontFamily: FontFamily.sansSemiBold,
+    fontSize: 15,
+  },
+  videoSection: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
+  },
+  videoPlayerWrap: {
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    marginBottom: Spacing.sm,
+  },
+  videoPlayer: {
+    width: '100%' as const,
+    height: 200,
+  },
+  videoActions: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  videoSubmitBtn: {
+    flex: 1,
+    backgroundColor: Colors.accent,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+  },
+  videoSubmitBtnText: {
+    color: '#FFFFFF',
+    fontFamily: FontFamily.sansSemiBold,
+    fontSize: 14,
+  },
+  videoDeleteBtn: {
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    alignItems: 'center',
+  },
+  videoDeleteBtnText: {
+    color: '#EF4444',
+    fontFamily: FontFamily.sansMedium,
+    fontSize: 14,
+  },
+  videoStatusRow: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
+    gap: Spacing.sm,
+  },
 
   // ── Misc ──
   notFound: { flex: 1, justifyContent: 'center', alignItems: 'center' },

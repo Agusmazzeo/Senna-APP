@@ -8,6 +8,8 @@ import * as FileSystem from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRecordingStore } from '@store/index';
 import { FontFamily } from '@shared/ui/tokens';
+import { uploadVehicleVideo } from '../services/vehicleVideoUploadService';
+import { useVehicleVideoStore } from '@store/vehicleVideoStore';
 
 const QUICK_JUMPS = [
   { label: 'Frente', fraction: 0 },
@@ -22,6 +24,15 @@ export function VideoPreviewScreen() {
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
   const deleteRecording = useRecordingStore((s) => s.deleteRecording);
   const setStatus = useRecordingStore((s) => s.setStatus);
+  const uploadStatus = useVehicleVideoStore((s) => s.uploadStatus);
+  const setUploadStatus = useVehicleVideoStore((s) => s.setUploadStatus);
+  const setUploadError = useVehicleVideoStore((s) => s.setUploadError);
+  const resetUpload = useVehicleVideoStore((s) => s.reset);
+
+  const matchedRecording = savedRecordings.find(
+    (r) => r.videoPath === videoPath || `file://${r.videoPath}` === videoPath,
+  );
+  const vehicleId = matchedRecording?.vehicleId ?? null;
 
   const [duration, setDuration] = useState(0);
   const scrubFraction = useSharedValue(0); // 0-1
@@ -77,9 +88,30 @@ export function VideoPreviewScreen() {
       seekTo(fraction);
     });
 
-  const handleSave = useCallback(() => {
-    router.replace('/(app)/review');
-  }, []);
+  const handleSave = useCallback(async () => {
+    if (!vehicleId || !matchedRecording) {
+      // No vehicle associated — fall back to review list
+      router.replace('/(app)/review');
+      return;
+    }
+    setUploadStatus('uploading');
+    try {
+      await uploadVehicleVideo(
+        vehicleId,
+        matchedRecording.videoPath,
+        matchedRecording.sidecarPath,
+        matchedRecording.durationSeconds,
+      );
+      resetUpload();
+      router.replace({
+        pathname: '/(app)/vehicle-detail',
+        params: { id: vehicleId },
+      });
+    } catch (e: any) {
+      setUploadError(e?.message ?? 'Upload failed');
+      setUploadStatus('error');
+    }
+  }, [vehicleId, matchedRecording, setUploadStatus, setUploadError, resetUpload]);
 
   const handleRetake = useCallback(async () => {
     // Delete current recording and go back to record screen
@@ -165,9 +197,19 @@ export function VideoPreviewScreen() {
             <Text style={styles.secondaryBtnText}>Repetir toma</Text>
           </TouchableOpacity>
           {mode === 'preview' && (
-            <TouchableOpacity onPress={handleSave} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>Guardar y subir</Text>
-            </TouchableOpacity>
+            uploadStatus === 'uploading' ? (
+              <View style={[styles.primaryBtn, { opacity: 0.7 }]}>
+                <Text style={styles.primaryBtnText}>Subiendo...</Text>
+              </View>
+            ) : uploadStatus === 'error' ? (
+              <TouchableOpacity onPress={handleSave} style={[styles.primaryBtn, { backgroundColor: '#EF4444' }]}>
+                <Text style={styles.primaryBtnText}>Error — Reintentar</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity onPress={handleSave} style={styles.primaryBtn}>
+                <Text style={styles.primaryBtnText}>Guardar y subir</Text>
+              </TouchableOpacity>
+            )
           )}
         </View>
       </View>

@@ -19,7 +19,7 @@ import Animated, {
   runOnJS,
 } from 'react-native-reanimated';
 import { Camera } from 'react-native-vision-camera';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { useCameraDevice } from '@features/camera/hooks/useCameraDevice';
 import { useCameraFormat } from '@features/camera/hooks/useCameraFormat';
@@ -93,6 +93,7 @@ function getTopBarText(statusVal: RecordingStatus, progress: number, alertActive
 }
 
 export function RecordScreen() {
+  const { vehicleId } = useLocalSearchParams<{ vehicleId?: string }>();
   const cameraRef = useRef<Camera>(null);
   const device = useCameraDevice();
   const format = useCameraFormat(device);
@@ -109,7 +110,7 @@ export function RecordScreen() {
   const [settingsVisible, setSettingsVisible] = useState(false);
 
   const { frameProcessor, detectionBBox } = useVehicleDetection();
-  const { startRecording, stopRecording } = useVideoRecorder(cameraRef);
+  const { startRecording, stopRecording } = useVideoRecorder(cameraRef, vehicleId ?? null);
   const { focusRing, handleFocusTap } = useTouchFocus(cameraRef);
   const { zoom, gesture: pinchGesture } = usePinchZoom(device, storeZoom, () => {});
 
