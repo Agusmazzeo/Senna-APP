@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   StatusBar,
+  ActivityIndicator,
   useWindowDimensions,
   type ViewStyle,
 } from 'react-native';
@@ -38,6 +39,8 @@ import { CalibrationOverlay } from './CalibrationOverlay';
 import { CountdownRingOverlay } from './CountdownRingOverlay';
 import { TopDownRadarHUD } from './TopDownRadarHUD';
 import { useRecordingStore, useCameraStore } from '@store/index';
+import { useVehicleVideoStore } from '@store/vehicleVideoStore';
+import { uploadVehicleVideo } from '../services/vehicleVideoUploadService';
 import { CameraHUD, FontFamily } from '@shared/ui/tokens';
 import type { RecordingStatus } from '@features/recording';
 
@@ -108,6 +111,11 @@ export function RecordScreen() {
   const storeZoom = useCameraStore((s) => s.zoom);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const setVideoUploadStatus = useVehicleVideoStore((s) => s.setUploadStatus);
+  const setVideoUploadError = useVehicleVideoStore((s) => s.setUploadError);
+  const resetVideoUpload = useVehicleVideoStore((s) => s.reset);
 
   const { frameProcessor, detectionBBox } = useVehicleDetection();
   const { startRecording, stopRecording } = useVideoRecorder(cameraRef, vehicleId ?? null);
@@ -199,20 +207,40 @@ export function RecordScreen() {
     };
   }, [status, elapsedSeconds]);
 
-  // Navigate to vehicle detail when recording save is complete
+  // Upload video then navigate to vehicle detail when recording save is complete
   useEffect(() => {
-    if (status === 'complete' && latestVideoPath != null) {
-      setStatus('idle');
-      if (vehicleId != null) {
-        router.replace({
-          pathname: '/(app)/vehicle-detail',
-          params: { id: vehicleId },
-        });
-      } else {
-        router.replace('/(app)/menu');
-      }
+    if (status !== 'complete' || latestVideoPath == null) return;
+    setStatus('idle');
+
+    if (vehicleId == null) {
+      router.replace('/(app)/menu');
+      return;
     }
-  }, [status, latestVideoPath, vehicleId, setStatus]);
+
+    const recording = useRecordingStore.getState().savedRecordings.find(
+      (r) => r.videoPath === latestVideoPath || `file://${r.videoPath}` === latestVideoPath,
+    );
+
+    if (recording == null) {
+      router.replace({ pathname: '/(app)/vehicle-detail', params: { id: vehicleId } });
+      return;
+    }
+
+    resetVideoUpload();
+    setIsUploading(true);
+    setVideoUploadStatus('uploading');
+    uploadVehicleVideo(vehicleId, recording.videoPath, recording.sidecarPath, recording.durationSeconds)
+      .then(() => { setVideoUploadStatus('success'); })
+      .catch((e: unknown) => {
+        setVideoUploadStatus('error');
+        setVideoUploadError((e as Error)?.message ?? 'Upload failed');
+      })
+      .finally(() => {
+        setIsUploading(false);
+        router.replace({ pathname: '/(app)/vehicle-detail', params: { id: vehicleId } });
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, latestVideoPath, vehicleId]);
 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -434,6 +462,14 @@ export function RecordScreen() {
 
       {/* Orientation gate overlay — renders over everything */}
       <OrientationGateOverlay visible={status === 'orientation-gate'} />
+
+      {/* Upload overlay — shown after recording while video uploads */}
+      {isUploading && (
+        <View style={styles.uploadOverlay}>
+          <ActivityIndicator size="large" color="#FFFFFF" />
+          <Text style={styles.uploadOverlayText}>Subiendo video 360°…</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -589,5 +625,19 @@ const styles = StyleSheet.create({
     right: 0,
     backgroundColor: '#000',
     zIndex: 15, // above camera, below UI controls (zIndex 20+)
+  },
+
+  uploadOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.80)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 16,
+    zIndex: 100,
+  },
+  uploadOverlayText: {
+    color: '#FFFFFF',
+    fontFamily: FontFamily.sansSemiBold,
+    fontSize: 16,
   },
 });
