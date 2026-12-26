@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Colors, TextStyle, Spacing, Radius, Shadow } from '@shared/ui';
+import { useCaptureSessionStore } from '@store/index';
 
 interface CaptureOption {
   id: string;
@@ -14,13 +15,18 @@ interface CaptureOption {
 }
 
 export function VehicleCaptureChoiceScreen() {
+  const vehicleID = useCaptureSessionStore((s) => s.vehicleID);
+
   const options: CaptureOption[] = [
     {
       id: 'video',
       icon: '⬤',
       title: 'Video 360°',
       subtitle: 'Grabá un recorrido completo del vehículo en video',
-      onPress: () => router.replace('/(app)/record'),
+      onPress: () => router.replace({
+        pathname: '/(app)/record',
+        params: vehicleID != null ? { vehicleId: vehicleID } : {},
+      }),
       primary: true,
     },
     {
@@ -36,7 +42,9 @@ export function VehicleCaptureChoiceScreen() {
       icon: '◎',
       title: 'Omitir por ahora',
       subtitle: 'Podés capturar el vehículo más tarde desde el menú',
-      onPress: () => router.replace('/(app)/menu'),
+      onPress: () => vehicleID != null
+        ? router.replace({ pathname: '/(app)/vehicle-detail', params: { id: vehicleID } })
+        : router.replace('/(app)/menu'),
     },
   ];
 

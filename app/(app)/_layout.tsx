@@ -5,8 +5,6 @@ export default function AppLayout() {
     <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="menu" />
       <Stack.Screen name="record" options={{ animation: 'fade' }} />
-      <Stack.Screen name="review" />
-      <Stack.Screen name="preview" options={{ animation: 'fade' }} />
       <Stack.Screen name="create-vehicle" />
       <Stack.Screen name="vehicle-scan" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="vehicle-manual" />

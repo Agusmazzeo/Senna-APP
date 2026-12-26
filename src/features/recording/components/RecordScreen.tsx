@@ -199,16 +199,20 @@ export function RecordScreen() {
     };
   }, [status, elapsedSeconds]);
 
-  // Navigate to preview when recording save is complete
+  // Navigate to vehicle detail when recording save is complete
   useEffect(() => {
     if (status === 'complete' && latestVideoPath != null) {
       setStatus('idle');
-      router.replace({
-        pathname: '/(app)/preview' as never,
-        params: { videoPath: latestVideoPath, mode: 'preview' },
-      });
+      if (vehicleId != null) {
+        router.replace({
+          pathname: '/(app)/vehicle-detail',
+          params: { id: vehicleId },
+        });
+      } else {
+        router.replace('/(app)/menu');
+      }
     }
-  }, [status, latestVideoPath, setStatus]);
+  }, [status, latestVideoPath, vehicleId, setStatus]);
 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
