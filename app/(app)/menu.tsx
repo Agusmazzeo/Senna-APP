@@ -1,15 +1,23 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  FlatList, TextInput, ActivityIndicator, RefreshControl,
+  FlatList, TextInput, ActivityIndicator, RefreshControl, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  interpolate,
+} from 'react-native-reanimated';
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { useVehicleStore } from '@store/index';
 import { useAuthStore } from '@store/index';
+import { deleteVehicle } from '@features/vehicle/services/vehicleApiService';
 import {
   Colors, TextStyle, Spacing, Radius, Shadow, FontFamily,
-  BottomNav, FilterTabs, SkeletonRow, StatusPill,
+  BottomNav, FilterTabs, SkeletonRow, StatusPill, StatusBanner,
 } from '@shared/ui';
 import type { SavedVehicle } from '@features/vehicle/types';
 import { useVehicleImages } from '@features/vehicle/hooks/useVehicleImages';
@@ -59,6 +67,99 @@ function VehicleRow({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () =
   );
 }
 
+const DELETE_WIDTH = 72;
+
+const swipeStyles = StyleSheet.create({
+  deleteBtn: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: DELETE_WIDTH,
+    backgroundColor: Colors.danger,
+  },
+  deleteTouchable: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+
+function TrashIcon() {
+  return (
+    <View style={{ width: 18, height: 22 }}>
+      {/* Handle */}
+      <View style={{ position: 'absolute', top: 0, left: 5, width: 8, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />
+      {/* Lid */}
+      <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />
+      {/* Body */}
+      <View style={{ position: 'absolute', top: 8, left: 1, right: 1, bottom: 0, borderWidth: 1.5, borderColor: '#fff', borderRadius: 2 }} />
+      {/* Lines */}
+      <View style={{ position: 'absolute', top: 11, bottom: 3, left: 5, width: 1.5, borderRadius: 1, backgroundColor: '#fff' }} />
+      <View style={{ position: 'absolute', top: 11, bottom: 3, left: 8.5, width: 1.5, borderRadius: 1, backgroundColor: '#fff' }} />
+      <View style={{ position: 'absolute', top: 11, bottom: 3, left: 12, width: 1.5, borderRadius: 1, backgroundColor: '#fff' }} />
+    </View>
+  );
+}
+
+function SwipeableVehicleRow({
+  vehicle,
+  onPress,
+  onDelete,
+}: {
+  vehicle: SavedVehicle;
+  onPress: () => void;
+  onDelete: () => void;
+}) {
+  const translateX = useSharedValue(0);
+  const isOpenRef = useRef(false);
+
+  const panGesture = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-8, 8])
+    .failOffsetY([-12, 12])
+    .onUpdate((e) => {
+      translateX.value = Math.max(-DELETE_WIDTH, Math.min(0, e.translationX));
+    })
+    .onEnd((e) => {
+      const shouldOpen = e.translationX < -DELETE_WIDTH * 0.4 || e.velocityX < -400;
+      isOpenRef.current = shouldOpen;
+      translateX.value = withSpring(shouldOpen ? -DELETE_WIDTH : 0, { damping: 20, stiffness: 200 });
+    });
+
+  const rowStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+
+  const deleteStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: interpolate(translateX.value, [-DELETE_WIDTH, 0], [0, DELETE_WIDTH]) }],
+  }));
+
+  function handleRowPress() {
+    if (isOpenRef.current) {
+      isOpenRef.current = false;
+      translateX.value = withSpring(0, { damping: 20, stiffness: 200 });
+    } else {
+      onPress();
+    }
+  }
+
+  return (
+    <View>
+      <Animated.View style={[swipeStyles.deleteBtn, deleteStyle]}>
+        <TouchableOpacity style={swipeStyles.deleteTouchable} onPress={onDelete} activeOpacity={0.75}>
+          <TrashIcon />
+        </TouchableOpacity>
+      </Animated.View>
+      <GestureDetector gesture={panGesture}>
+        <Animated.View style={rowStyle}>
+          <VehicleRow vehicle={vehicle} onPress={handleRowPress} />
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
 function EmptyVehicles() {
   return (
     <View style={emptyStyles.wrap}>
@@ -78,8 +179,39 @@ function EmptyVehicles() {
 export default function MenuScreen() {
   const savedVehicles = useVehicleStore((s) => s.savedVehicles);
   const fetchFromApi = useVehicleStore((s) => s.fetchFromApi);
+  const removeVehicle = useVehicleStore((s) => s.removeVehicle);
   const isFetching = useVehicleStore((s) => s.isFetching);
   const fetchError = useVehicleStore((s) => s.fetchError);
+
+  const [deletedBanner, setDeletedBanner] = useState(false);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function showDeletedBanner() {
+    if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    setDeletedBanner(true);
+    dismissTimerRef.current = setTimeout(() => setDeletedBanner(false), 2500);
+  }
+
+  function confirmDelete(id: string) {
+    Alert.alert(
+      'Eliminar vehículo',
+      '¿Estás seguro que deseas eliminar este vehículo? Esta acción no se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: () => {
+            removeVehicle(id);
+            showDeletedBanner();
+            deleteVehicle(id).catch((e: unknown) => {
+              console.error('Delete vehicle failed:', e);
+            });
+          },
+        },
+      ],
+    );
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -139,6 +271,16 @@ export default function MenuScreen() {
         </TouchableOpacity>
       )}
 
+      {deletedBanner && (
+        <View style={styles.bannerWrap}>
+          <StatusBanner
+            variant="success"
+            message="Vehículo eliminado correctamente"
+            onDismiss={() => setDeletedBanner(false)}
+          />
+        </View>
+      )}
+
       {/* Filter tabs */}
       <FilterTabs tabs={TABS} active={activeTab} onChange={setActiveTab} />
 
@@ -147,11 +289,12 @@ export default function MenuScreen() {
         data={filtered}
         keyExtractor={(v) => v.id}
         renderItem={({ item }) => (
-          <VehicleRow
+          <SwipeableVehicleRow
             vehicle={item}
             onPress={() =>
               router.push({ pathname: '/(app)/vehicle-detail', params: { id: item.id } })
             }
+            onDelete={() => confirmDelete(item.id)}
           />
         )}
         ListEmptyComponent={<EmptyVehicles />}
@@ -233,6 +376,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
   },
   errorBannerText: { fontFamily: FontFamily.mono, fontSize: 12, color: Colors.white, textAlign: 'center' },
+  bannerWrap: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.sm },
   list: { flex: 1 },
   listContent: { flexGrow: 1, paddingBottom: Spacing.sm },
   separator: { height: 1, backgroundColor: Colors.border, marginLeft: Spacing.base + 4 },

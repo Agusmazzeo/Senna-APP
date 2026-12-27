@@ -46,3 +46,7 @@ export async function getVehicle(id: string): Promise<ApiVehicle> {
 export async function getVehicleImages(vehicleID: string): Promise<VehicleImage[]> {
   return apiFetch<VehicleImage[]>(`/api/v1/vehicles/${vehicleID}/images`);
 }
+
+export async function deleteVehicle(id: string): Promise<void> {
+  await apiFetch(`/api/v1/my/vehicles/${id}`, { method: 'DELETE' });
+}

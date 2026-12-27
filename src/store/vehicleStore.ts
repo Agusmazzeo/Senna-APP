@@ -23,6 +23,7 @@ interface VehicleState {
   clearDraft: () => void;
   removeCatalogConfig: () => void;
   addVehicle: (vehicle: SavedVehicle) => void;
+  removeVehicle: (id: string) => void;
   isFetching: boolean;
   fetchError: string | null;
   fetchFromApi: () => Promise<void>;
@@ -41,6 +42,12 @@ export const useVehicleStore = create<VehicleState>()((set) => ({
   addVehicle: (vehicle) =>
     set((s) => {
       const next = [vehicle, ...s.savedVehicles];
+      storage.set(STORAGE_KEY, JSON.stringify(next));
+      return { savedVehicles: next };
+    }),
+  removeVehicle: (id) =>
+    set((s) => {
+      const next = s.savedVehicles.filter((v) => v.id !== id);
       storage.set(STORAGE_KEY, JSON.stringify(next));
       return { savedVehicles: next };
     }),
