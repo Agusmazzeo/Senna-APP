@@ -5,7 +5,6 @@ import { useRecordingStore } from '@store/index';
 import { useSensorLogger } from './useSensorLogger';
 import { useGPSLogger } from './useGPSLogger';
 import { buildRecordingMetadata } from '../utils/buildRecordingMetadata';
-import { writeMetadataSidecar } from '../utils/writeMetadataSidecar';
 import type { DetectionEvent } from '@features/recording';
 
 export function useVideoRecorder(cameraRef: React.RefObject<Camera | null>, vehicleId: string | null = null) {
@@ -52,16 +51,14 @@ export function useVideoRecorder(cameraRef: React.RefObject<Camera | null>, vehi
           vehicleId,
         });
 
-        const sidecarPath = await writeMetadataSidecar(metadata);
-
         addSavedRecording({
           id: metadata.id,
           videoPath: video.path,
-          sidecarPath,
           thumbnailPath: null,
           createdAt: metadata.createdAt,
           durationSeconds,
           vehicleId,
+          sensorLog,
         });
 
         // Normalise to file:// URI for expo-video (VisionCamera returns bare paths on Android)

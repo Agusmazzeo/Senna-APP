@@ -36,7 +36,6 @@ export interface RecordingMetadata {
   createdAt: string;              // ISO 8601
   durationSeconds: number;
   videoPath: string;              // local file:// URI
-  sidecarPath: string;            // local file:// URI for this JSON
   resolution: { width: number; height: number };
   frameRate: number;
   videoStabilizationMode: string;
@@ -56,9 +55,10 @@ export interface RecordingMetadata {
 export interface SavedRecording {
   id: string;
   videoPath: string;
-  sidecarPath: string;
+  sidecarPath?: string;
   thumbnailPath: string | null;
   createdAt: string;
   durationSeconds: number;
   vehicleId: string | null;
+  sensorLog?: SensorSample[];
 }

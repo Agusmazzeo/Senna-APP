@@ -23,8 +23,9 @@ export function useHorizonLevel() {
     const subscription = Accelerometer.addListener(({ x, y, z }) => {
       // Compute pitch: rotation around x-axis
       pitch.value = Math.atan2(y, Math.sqrt(x * x + z * z)) * RAD_TO_DEG;
-      // Compute roll: rotation around z-axis (device tilted left/right)
-      roll.value = Math.atan2(x, Math.sqrt(y * y + z * z)) * RAD_TO_DEG;
+      // Compute roll: in landscape, gravity is on x (~±1), so y carries the
+      // left/right tilt signal. atan2(y, sqrt(x²+z²)) gives 0° when level.
+      roll.value = Math.atan2(y, Math.sqrt(x * x + z * z)) * RAD_TO_DEG;
     });
 
     return () => subscription.remove();

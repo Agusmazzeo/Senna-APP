@@ -16,9 +16,6 @@ export function buildRecordingMetadata(params: BuildParams): RecordingMetadata {
   const { videoPath, durationSeconds, startedAt, sensorLog, gpsTrack, detectionEvents } = params;
 
   const id = `rec-${startedAt}`;
-  // Sidecar path: same directory as video, same name, .json extension
-  const videoBasePath = videoPath.replace(/\.[^.]+$/, '');
-  const sidecarPath = `${videoBasePath}_metadata.json`;
 
   const vibrationValues = sensorLog.map((s) => s.vibrationMagnitude);
   const peakVibrationMagnitude =
@@ -34,7 +31,6 @@ export function buildRecordingMetadata(params: BuildParams): RecordingMetadata {
     createdAt: new Date(startedAt).toISOString(),
     durationSeconds,
     videoPath: `file://${videoPath}`,
-    sidecarPath: `file://${sidecarPath}`,
     // Resolution and frameRate will be populated from CameraFormat in RecordScreen
     // Defaults here; overridden by caller if format info is available
     resolution: { width: 1920, height: 1080 },

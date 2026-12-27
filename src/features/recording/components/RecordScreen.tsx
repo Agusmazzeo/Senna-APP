@@ -229,7 +229,7 @@ export function RecordScreen() {
     resetVideoUpload();
     setIsUploading(true);
     setVideoUploadStatus('uploading');
-    uploadVehicleVideo(vehicleId, recording.videoPath, recording.sidecarPath, recording.durationSeconds)
+    uploadVehicleVideo(vehicleId, recording.videoPath, recording.sensorLog ?? null, recording.durationSeconds)
       .then(() => { setVideoUploadStatus('success'); })
       .catch((e: unknown) => {
         setVideoUploadStatus('error');
@@ -512,8 +512,7 @@ const styles = StyleSheet.create({
 
   ctaArea: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    right: 24,
     alignItems: 'center',
   },
   radarPosition: {

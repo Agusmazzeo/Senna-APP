@@ -62,8 +62,11 @@ export const useRecordingStore = create<RecordingState>()(
     {
       name: 'recording-store',
       storage: createJSONStorage(() => mmkvStorage),
-      // Only persist the recordings list — runtime state resets on app launch
-      partialize: (state) => ({ savedRecordings: state.savedRecordings }),
+      // Only persist the recordings list — runtime state resets on app launch.
+      // Strip sensorLog from each recording: it's large in-memory data, not needed after upload.
+      partialize: (state) => ({
+        savedRecordings: state.savedRecordings.map(({ sensorLog: _sl, ...r }) => r),
+      }),
     },
   ),
 );

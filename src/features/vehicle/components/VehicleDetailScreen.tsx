@@ -118,6 +118,7 @@ export function VehicleDetailScreen() {
   const { video: vehicleVideo, loading: videoLoading, refetch: refetchVideo } = useVehicleVideo(id ?? null);
 
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
+  const deleteLocalRecording = useRecordingStore((s) => s.deleteRecording);
   const latestRecordingForVehicle = savedRecordings.find((r) => r.vehicleId === id);
 
   const videoUploadStatus = useVehicleVideoStore((s) => s.uploadStatus);
@@ -221,6 +222,14 @@ export function VehicleDetailScreen() {
     });
   }
 
+  function handleDiscardAndReRecord() {
+    if (latestRecordingForVehicle) {
+      deleteLocalRecording(latestRecordingForVehicle.id);
+    }
+    resetVideoUpload();
+    handleCapture360Video();
+  }
+
   async function handleSubmitVideo() {
     if (!id) return;
     try {
@@ -245,6 +254,10 @@ export function VehicleDetailScreen() {
             try {
               await apiFetch(`/api/v1/my/vehicles/${id}/video`, { method: 'DELETE' });
               refetchVideo();
+              if (latestRecordingForVehicle) {
+                deleteLocalRecording(latestRecordingForVehicle.id);
+              }
+              resetVideoUpload();
             } catch (e: unknown) {
               console.error('Delete video failed:', e);
             }
@@ -254,6 +267,27 @@ export function VehicleDetailScreen() {
     );
   }
 
+  async function handleCancelProcessing() {
+    if (!id) return;
+    try {
+      await apiFetch(`/api/v1/my/vehicles/${id}/video/reset`, { method: 'POST' });
+      refetchVideo();
+    } catch (e: unknown) {
+      console.error('Cancel processing failed:', e);
+    }
+  }
+
+  async function handleRetryProcessing() {
+    if (!id) return;
+    try {
+      await apiFetch(`/api/v1/my/vehicles/${id}/video/reset`, { method: 'POST' });
+      await apiFetch(`/api/v1/my/vehicles/${id}/video/submit`, { method: 'POST' });
+      refetchVideo();
+    } catch (e: unknown) {
+      console.error('Retry processing failed:', e);
+    }
+  }
+
   async function handleUploadVideo() {
     if (!id || !latestRecordingForVehicle) return;
     setVideoUploadStatus('uploading');
@@ -261,7 +295,7 @@ export function VehicleDetailScreen() {
       await uploadVehicleVideo(
         id,
         latestRecordingForVehicle.videoPath,
-        latestRecordingForVehicle.sidecarPath,
+        latestRecordingForVehicle.sensorLog ?? null,
         latestRecordingForVehicle.durationSeconds,
       );
       setVideoUploadStatus('success');
@@ -515,6 +549,13 @@ export function VehicleDetailScreen() {
                     <Text style={styles.videoCaptureBtnText}>Subir Video 360</Text>
                   </TouchableOpacity>
                 )}
+                <TouchableOpacity
+                  onPress={handleDiscardAndReRecord}
+                  activeOpacity={0.7}
+                  style={{ marginTop: Spacing.xs }}
+                >
+                  <Text style={styles.btnLink}>Grabar de nuevo</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               <TouchableOpacity
@@ -549,12 +590,35 @@ export function VehicleDetailScreen() {
                 </>
               )}
               {vehicleVideo.status === 'processing' && (
-                <View style={styles.videoStatusRow}>
-                  <View style={[styles.pill, { backgroundColor: 'rgba(245,158,11,0.15)', borderColor: 'rgba(245,158,11,0.30)' }]}>
+                <View style={styles.videoSection}>
+                  <View style={[styles.pill, { backgroundColor: 'rgba(245,158,11,0.15)', borderColor: 'rgba(245,158,11,0.30)', alignSelf: 'flex-start', marginBottom: Spacing.sm }]}>
                     <View style={[styles.pillDot, { backgroundColor: Colors.warning }]} />
                     <Text style={[styles.pillText, { color: Colors.warning }]}>Procesando...</Text>
                   </View>
                   <VideoSection cdnUrl={vehicleVideo.cdn_url} />
+                  <View style={[styles.videoActions, { marginTop: Spacing.sm }]}>
+                    <TouchableOpacity
+                      style={styles.videoSubmitBtn}
+                      onPress={handleRetryProcessing}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.videoSubmitBtnText}>Reintentar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.videoDeleteBtn}
+                      onPress={handleCancelProcessing}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.videoDeleteBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity
+                    onPress={handleDeleteVideo}
+                    activeOpacity={0.7}
+                    style={{ marginTop: Spacing.xs }}
+                  >
+                    <Text style={[styles.btnLink, { color: '#EF4444' }]}>Eliminar video</Text>
+                  </TouchableOpacity>
                 </View>
               )}
               {vehicleVideo.status === 'processed' && (

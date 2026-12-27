@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedStyle, useAnimatedReaction, runOnJS } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useAnimatedReaction,
+  useSharedValue,
+  withSpring,
+  runOnJS,
+} from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 
 const BRACKET_SIZE = 24;
@@ -63,11 +69,29 @@ export function CalibrationOverlay({ rollDeg, qualityScore }: Props) {
     (q) => { runOnJS(setQuality)(q); },
   );
 
-  const bracketColor = quality >= 0.70 ? COLOR_GREEN : quality >= 0.35 ? COLOR_AMBER : COLOR_POOR;
+  // Smooth roll with 0.5° dead zone — snaps to 0 when nearly level
+  const smoothedRoll = useSharedValue(0);
+  useAnimatedReaction(
+    () => rollDeg.value,
+    (raw) => {
+      const target = Math.abs(raw) < 0.5 ? 0 : raw;
+      smoothedRoll.value = withSpring(target, { damping: 20, stiffness: 120 });
+    },
+  );
 
-  // Horizon line tilt — color is always light blue, dashes applied via static style
+  // Track whether device is level (|roll| < 2°) to color the horizon line green
+  const [isLevel, setIsLevel] = useState(false);
+  useAnimatedReaction(
+    () => Math.abs(rollDeg.value) < 2.0,
+    (level) => { runOnJS(setIsLevel)(level); },
+  );
+
+  const bracketColor = (isLevel || quality >= 0.70) ? COLOR_GREEN : quality >= 0.35 ? COLOR_AMBER : COLOR_POOR;
+  const horizonLineColor = isLevel ? COLOR_GREEN : '#93C5FD';
+
+  // Horizon line tilt — smoothed and color-reactive
   const horizonStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rollDeg.value}deg` }],
+    transform: [{ rotate: `${smoothedRoll.value}deg` }],
   }));
 
   // Box dimensions for the bracket guide (65% width, 55% height, centered)
@@ -94,7 +118,7 @@ export function CalibrationOverlay({ rollDeg, qualityScore }: Props) {
 
       {/* Artificial horizon line */}
       <View style={[styles.horizonWrapper, { top: height / 2 - 1 }]}>
-        <Animated.View style={[styles.horizon, horizonStyle]} />
+        <Animated.View style={[styles.horizon, { borderBottomColor: horizonLineColor }, horizonStyle]} />
       </View>
     </View>
   );
