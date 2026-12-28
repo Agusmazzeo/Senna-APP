@@ -13,15 +13,17 @@ JS_ERRORS := ReactNativeJS|Worklets|TypeError|ReferenceError|Cannot read|OutOfMe
 JS_IGNORE := CamX\|ChiX\|Unihal\|CameraService\|CameraDevice\|IQMod\|SemWifi\|CameraManager
 
 .DEFAULT_GOAL := help
-.PHONY: help run-dev build-install
+.PHONY: help run-dev build-install build-standalone build-release
 
 # ─────────────────────────────────────────────────────────────────────────────
 help:
 	@echo ""
 	@echo "  Senna  —  Android commands"
 	@echo ""
-	@echo "    make run-dev        Start Metro debugger (requires installed APK)"
-	@echo "    make build-install  Full native rebuild + install on device"
+	@echo "    make run-dev          Start Metro debugger (requires installed APK)"
+	@echo "    make build-install    Full native rebuild + install on device (requires Metro)"
+	@echo "    make build-standalone Bundle JS + install debug APK (works without Metro)"
+	@echo "    make build-release    Release APK — works standalone, no Metro needed"
 	@echo ""
 	@echo "  Switch APIs at runtime: Ajustes → Entorno."
 	@echo "  Fast Refresh fires on file save. Ctrl-C stops Metro and logcat."
@@ -54,4 +56,36 @@ build-install:
 	$(ADB) start-server
 	$(ADB) -s $(DEVICE) reverse tcp:8081 tcp:8081
 	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE)
+
+# ─── build-standalone ─────────────────────────────────────────────────────────
+# Embeds the JS bundle into the debug APK so it runs without Metro.
+# Slower than run-dev but works offline / disconnected from debugger.
+
+build-standalone:
+	$(ADB) start-server
+	-$(ADB) -s $(DEVICE) uninstall $(PACKAGE)
+	cd android && JAVA_HOME="$(JAVA_HOME)" ANDROID_HOME="$(ANDROID_HOME)" \
+		EXPO_PUBLIC_APP_ENV=development ./gradlew installRelease \
+		-Pandroid.injected.signing.store.file=$(HOME)/.android/debug.keystore \
+		-Pandroid.injected.signing.store.password=android \
+		-Pandroid.injected.signing.key.alias=androiddebugkey \
+		-Pandroid.injected.signing.key.password=android
+	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
+
+# ─── build-release ────────────────────────────────────────────────────────────
+# Full release APK — no Metro needed. Requires a release keystore.
+# Set KEYSTORE, KEY_ALIAS, KEYSTORE_PASS, KEY_PASS env vars before running.
+
+build-release:
+	$(ADB) start-server
+	mkdir -p android/app/src/main/assets
+	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) react-native bundle \
+		--platform android \
+		--dev false \
+		--entry-file index.ts \
+		--bundle-output android/app/src/main/assets/index.android.bundle \
+		--assets-dest android/app/src/main/res
+	cd android && JAVA_HOME="$(JAVA_HOME)" ./gradlew assembleRelease
+	$(ADB) install -r android/app/build/outputs/apk/release/app-release-unsigned.apk
+	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
 

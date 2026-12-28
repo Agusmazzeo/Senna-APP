@@ -1,2 +1,11 @@
-// Full implementation in Task 15
-export { RecordScreen as default } from '@features/recording/components/RecordScreen';
+import React from 'react';
+import { PermissionGate } from '@features/camera/components/PermissionGate';
+import { RecordScreen } from '@features/recording/components/RecordScreen';
+
+export default function RecordPage() {
+  return (
+    <PermissionGate>
+      <RecordScreen />
+    </PermissionGate>
+  );
+}

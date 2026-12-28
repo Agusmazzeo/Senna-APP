@@ -10,7 +10,7 @@ import { CameraScreen } from './CameraScreen';
 type PermissionState = 'checking' | 'granted' | 'denied';
 type DeniedPermission = 'camera' | 'mediaLibrary' | 'camera-and-library' | null;
 
-export function PermissionGate() {
+export function PermissionGate({ children }: { children?: React.ReactNode }) {
   const [state, setState] = useState<PermissionState>('checking');
   const [deniedPermission, setDeniedPermission] = useState<DeniedPermission>(null);
 
@@ -86,7 +86,7 @@ export function PermissionGate() {
     );
   }
 
-  return <CameraScreen />;
+  return children != null ? <>{children}</> : <CameraScreen />;
 }
 
 const styles = StyleSheet.create({

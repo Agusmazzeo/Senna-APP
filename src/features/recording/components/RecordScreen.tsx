@@ -367,6 +367,7 @@ export function RecordScreen() {
         <CameraSettingsPanel
           visible={settingsVisible}
           bottomOffset={bottomSafePad + CameraHUD.ctaOuterSize + 24}
+          topOffset={topSafePad + CameraHUD.btnSize + 8}
         />
 
         {/* Top bar: back (left) + status text (center) + settings (right) */}

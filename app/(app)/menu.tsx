@@ -17,7 +17,7 @@ import { useAuthStore } from '@store/index';
 import { deleteVehicle } from '@features/vehicle/services/vehicleApiService';
 import {
   Colors, TextStyle, Spacing, Radius, Shadow, FontFamily,
-  BottomNav, FilterTabs, SkeletonRow, StatusPill, StatusBanner,
+  BottomNav, FilterTabs, SkeletonRow, StatusPill, DropdownBanner,
 } from '@shared/ui';
 import type { SavedVehicle } from '@features/vehicle/types';
 import { useVehicleImages } from '@features/vehicle/hooks/useVehicleImages';
@@ -184,13 +184,6 @@ export default function MenuScreen() {
   const fetchError = useVehicleStore((s) => s.fetchError);
 
   const [deletedBanner, setDeletedBanner] = useState(false);
-  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function showDeletedBanner() {
-    if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-    setDeletedBanner(true);
-    dismissTimerRef.current = setTimeout(() => setDeletedBanner(false), 2500);
-  }
 
   function confirmDelete(id: string) {
     Alert.alert(
@@ -203,7 +196,7 @@ export default function MenuScreen() {
           style: 'destructive',
           onPress: () => {
             removeVehicle(id);
-            showDeletedBanner();
+            setDeletedBanner(true);
             deleteVehicle(id).catch((e: unknown) => {
               console.error('Delete vehicle failed:', e);
             });
@@ -235,6 +228,13 @@ export default function MenuScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      <DropdownBanner
+        visible={deletedBanner}
+        variant="success"
+        message="Vehículo eliminado correctamente"
+        onHide={() => setDeletedBanner(false)}
+      />
+
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.logo}>
@@ -269,16 +269,6 @@ export default function MenuScreen() {
         <TouchableOpacity style={styles.errorBanner} onPress={() => fetchFromApi()} activeOpacity={0.8}>
           <Text style={styles.errorBannerText}>{fetchError} · Tocar para reintentar</Text>
         </TouchableOpacity>
-      )}
-
-      {deletedBanner && (
-        <View style={styles.bannerWrap}>
-          <StatusBanner
-            variant="success"
-            message="Vehículo eliminado correctamente"
-            onDismiss={() => setDeletedBanner(false)}
-          />
-        </View>
       )}
 
       {/* Filter tabs */}
@@ -376,7 +366,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
   },
   errorBannerText: { fontFamily: FontFamily.mono, fontSize: 12, color: Colors.white, textAlign: 'center' },
-  bannerWrap: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.sm },
+
   list: { flex: 1 },
   listContent: { flexGrow: 1, paddingBottom: Spacing.sm },
   separator: { height: 1, backgroundColor: Colors.border, marginLeft: Spacing.base + 4 },

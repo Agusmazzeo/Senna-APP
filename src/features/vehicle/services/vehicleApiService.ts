@@ -1,4 +1,5 @@
 import { apiFetch } from '@shared/api';
+import { apiUpload } from '@shared/api/apiUpload';
 import type { VehicleDraft, ApiVehicle, VehicleImage } from '../types';
 
 export async function createVehicle(draft: VehicleDraft): Promise<ApiVehicle> {
@@ -49,4 +50,15 @@ export async function getVehicleImages(vehicleID: string): Promise<VehicleImage[
 
 export async function deleteVehicle(id: string): Promise<void> {
   await apiFetch(`/api/v1/my/vehicles/${id}`, { method: 'DELETE' });
+}
+
+export async function uploadHeroImage(vehicleId: string, uri: string, contentType: string): Promise<VehicleImage> {
+  const form = new FormData();
+  form.append('image_type', 'exterior');
+  form.append('file', { uri, name: 'hero.jpg', type: contentType } as unknown as Blob);
+  return apiUpload<VehicleImage>(`/api/v1/my/vehicles/${vehicleId}/images`, form);
+}
+
+export async function setImagePrimary(vehicleId: string, imageId: string): Promise<void> {
+  await apiFetch(`/api/v1/my/vehicles/${vehicleId}/images/${imageId}/primary`, { method: 'PUT' });
 }

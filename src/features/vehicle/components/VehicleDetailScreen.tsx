@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
-  FlatList, Modal, useWindowDimensions, Alert,
+  FlatList, Modal, useWindowDimensions, Alert, ActionSheetIOS, Platform,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -11,7 +12,7 @@ import {
   Colors, TextStyle, Spacing, Radius, Shadow, FontFamily,
 } from '@shared/ui';
 import { ProgressRing } from '@shared/ui';
-import { getVehicle } from '../services/vehicleApiService';
+import { getVehicle, uploadHeroImage, setImagePrimary } from '../services/vehicleApiService';
 import type { ApiVehicle } from '../types';
 import { LicensePlate } from './LicensePlate';
 import { useVehicleImages } from '../hooks/useVehicleImages';
@@ -101,6 +102,7 @@ export function VehicleDetailScreen() {
   const approvalStatus = useCaptureSessionStore((s) => s.approvalStatus);
   const setVehicleID = useCaptureSessionStore((s) => s.setVehicleID);
   const [apiVehicle, setApiVehicle] = useState<ApiVehicle | null>(null);
+  const [heroUploading, setHeroUploading] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [lightboxKey, setLightboxKey] = useState(0);
   const [featuresExpanded, setFeaturesExpanded] = useState(false);
@@ -139,7 +141,7 @@ export function VehicleDetailScreen() {
   if (!vehicle) {
     return (
       <SafeAreaView style={styles.safe}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/(app)/menu')}>
           <Text style={styles.backText}>‹ Vehículos</Text>
         </TouchableOpacity>
         <View style={styles.notFound}>
@@ -205,6 +207,63 @@ export function VehicleDetailScreen() {
   ];
 
   // ── Actions ────────────────────────────────────────────────────────────────
+
+  async function pickAndUploadHeroImage(source: 'camera' | 'gallery') {
+    if (!id) return;
+    let result: ImagePicker.ImagePickerResult;
+    if (source === 'camera') {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permiso requerido', 'Se necesita permiso de cámara para tomar una foto.');
+        return;
+      }
+      result = await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.9 });
+    } else {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permiso requerido', 'Se necesita acceso a la galería.');
+        return;
+      }
+      result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.9 });
+    }
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0];
+    setHeroUploading(true);
+    try {
+      const img = await uploadHeroImage(id, asset.uri, asset.mimeType ?? 'image/jpeg');
+      await setImagePrimary(id, img.id);
+      const updated = await getVehicle(id);
+      setApiVehicle(updated);
+    } catch (e: unknown) {
+      Alert.alert('Error', 'No se pudo subir la imagen. Intenta de nuevo.');
+      console.error('Hero upload failed:', e);
+    } finally {
+      setHeroUploading(false);
+    }
+  }
+
+  function handleHeroImagePress() {
+    if (heroUploading) return;
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ['Cancelar', 'Tomar foto', 'Elegir de galería'],
+          cancelButtonIndex: 0,
+        },
+        (idx) => {
+          if (idx === 1) pickAndUploadHeroImage('camera');
+          else if (idx === 2) pickAndUploadHeroImage('gallery');
+        },
+      );
+    } else {
+      Alert.alert('Foto principal', 'Selecciona una opción', [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Tomar foto', onPress: () => pickAndUploadHeroImage('camera') },
+        { text: 'Elegir de galería', onPress: () => pickAndUploadHeroImage('gallery') },
+      ]);
+    }
+  }
+
   function handleStartCapture() {
     setVehicleID(vehicle!.id);
     router.push('/(app)/photo-shotlist');
@@ -332,7 +391,7 @@ export function VehicleDetailScreen() {
         <View style={styles.hero}>
           {/* Nav row */}
           <View style={styles.heroNav}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/(app)/menu')}>
               <Text style={styles.backText}>‹ Vehículos</Text>
             </TouchableOpacity>
             <Text style={styles.heroNavLabel}>Detalle</Text>
@@ -353,23 +412,36 @@ export function VehicleDetailScreen() {
           ) : null}
 
           {/* Hero image */}
-          <View style={styles.heroImageSlot}>
+          <TouchableOpacity
+            style={styles.heroImageSlot}
+            onPress={handleHeroImagePress}
+            activeOpacity={0.85}
+          >
             {heroImageUrl ? (
-              <Image
-                source={{ uri: heroImageUrl }}
-                style={styles.heroImage}
-                contentFit="cover"
-              />
+              <>
+                <Image
+                  source={{ uri: heroImageUrl }}
+                  style={styles.heroImage}
+                  contentFit="cover"
+                />
+                <View style={styles.heroImageEditBadge}>
+                  <Text style={styles.heroImageEditText}>
+                    {heroUploading ? 'Subiendo…' : 'Cambiar foto'}
+                  </Text>
+                </View>
+              </>
             ) : (
               <View style={styles.heroImagePlaceholder}>
                 <View style={styles.heroImageIcon}>
                   <Text style={styles.heroImageIconText}>⬜</Text>
                 </View>
-                <Text style={styles.heroImageLabel}>Foto principal</Text>
-                <Text style={styles.heroImageSub}>Sin imagen asignada</Text>
+                <Text style={styles.heroImageLabel}>
+                  {heroUploading ? 'Subiendo…' : 'Foto principal'}
+                </Text>
+                <Text style={styles.heroImageSub}>Toca para agregar una imagen</Text>
               </View>
             )}
-          </View>
+          </TouchableOpacity>
 
           {/* Compact progress indicator */}
           {displayCount > 0 && (
@@ -872,6 +944,20 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
   },
   heroImage: { width: '100%', height: '100%' },
+  heroImageEditBadge: {
+    position: 'absolute',
+    bottom: Spacing.sm,
+    right: Spacing.sm,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radius.sm,
+  },
+  heroImageEditText: {
+    ...TextStyle.caption,
+    color: 'rgba(255,255,255,0.90)',
+    fontFamily: FontFamily.sansMedium,
+  },
   heroImagePlaceholder: {
     flex: 1,
     alignItems: 'center',

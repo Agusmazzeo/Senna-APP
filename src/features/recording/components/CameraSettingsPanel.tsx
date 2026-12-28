@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
+  ScrollView,
 } from 'react-native';
 import { Colors, Spacing, Radius, FontFamily, CameraHUD } from '@shared/ui/tokens';
 import { useCameraStore } from '@store/index';
@@ -13,9 +14,10 @@ import type { StabilizationMode } from '@store/cameraStore';
 interface Props {
   visible: boolean;
   bottomOffset: number;   // pixels from physical bottom (CTA area bottom + gap)
+  topOffset: number;      // pixels from physical top (below top bar)
 }
 
-export function CameraSettingsPanel({ visible, bottomOffset }: Props) {
+export function CameraSettingsPanel({ visible, bottomOffset, topOffset }: Props) {
   const zoom = useCameraStore((s) => s.zoom);
   const setZoom = useCameraStore((s) => s.setZoom);
   const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
@@ -37,9 +39,11 @@ export function CameraSettingsPanel({ visible, bottomOffset }: Props) {
   if (!visible) return null;
 
   const panelBottom = bottomOffset + 24;  // 24 gap above CTA
+  const panelTop = topOffset + 8;         // 8 gap below top bar
 
   return (
-    <View style={[styles.panel, { bottom: panelBottom }]}>
+    <View style={[styles.panel, { bottom: panelBottom, top: panelTop }]}>
+      <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
       {/* Exposure */}
       <View style={styles.row}>
         <Text style={styles.label}>EV</Text>
@@ -148,6 +152,7 @@ export function CameraSettingsPanel({ visible, bottomOffset }: Props) {
           </View>
         </View>
       )}
+      </ScrollView>
     </View>
   );
 }
