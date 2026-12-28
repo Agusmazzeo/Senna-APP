@@ -19,6 +19,8 @@ import { useVehicleImages } from '../hooks/useVehicleImages';
 import { useVideoPlayer, VideoView, type StatusChangeEventPayload } from 'expo-video';
 import { useEventListener } from 'expo';
 import { useVehicleVideo } from '../hooks/useVehicleVideo';
+import { SpinViewer } from './SpinViewer';
+import { useVehicle360Frames } from '../hooks/useVehicle360Frames';
 import { apiFetch } from '@shared/api/client';
 import { useRecordingStore } from '@store/recordingStore';
 import { useVehicleVideoStore } from '@store/vehicleVideoStore';
@@ -140,6 +142,7 @@ export function VehicleDetailScreen() {
   ).current;
   const { images: vehicleImages, refetch: refetchImages } = useVehicleImages(id ?? null);
   const { video: vehicleVideo, loading: videoLoading, refetch: refetchVideo } = useVehicleVideo(id ?? null);
+  const spinFrames = useVehicle360Frames(id ?? null, vehicleVideo?.status === 'processed');
 
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
   const deleteLocalRecording = useRecordingStore((s) => s.deleteRecording);
@@ -733,6 +736,7 @@ export function VehicleDetailScreen() {
                     <View style={[styles.pillDot, { backgroundColor: Colors.success }]} />
                     <Text style={[styles.pillText, { color: Colors.success }]}>Procesado</Text>
                   </View>
+                  {spinFrames.length > 0 && <SpinViewer urls={spinFrames} />}
                 </View>
               )}
               {vehicleVideo.status === 'failed' && (
