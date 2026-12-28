@@ -21,8 +21,7 @@ import Animated, {
 import { Camera } from 'react-native-vision-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
-import { useCameraDevice } from '@features/camera/hooks/useCameraDevice';
-import { useCameraFormat } from '@features/camera/hooks/useCameraFormat';
+import { useCameraControls } from '@features/camera/hooks/useCameraControls';
 import { useVehicleDetection } from '../hooks/useVehicleDetection';
 import { useVideoRecorder } from '../hooks/useVideoRecorder';
 import { useTouchFocus } from '../hooks/useTouchFocus';
@@ -38,7 +37,7 @@ import { OrientationGateOverlay } from './OrientationGateOverlay';
 import { CalibrationOverlay } from './CalibrationOverlay';
 import { CountdownRingOverlay } from './CountdownRingOverlay';
 import { TopDownRadarHUD } from './TopDownRadarHUD';
-import { useRecordingStore, useCameraStore } from '@store/index';
+import { useRecordingStore } from '@store/index';
 import { useVehicleVideoStore } from '@store/vehicleVideoStore';
 import { CameraHUD, FontFamily } from '@shared/ui/tokens';
 import type { RecordingStatus } from '@features/recording';
@@ -98,17 +97,18 @@ function getTopBarText(statusVal: RecordingStatus, progress: number, alertActive
 export function RecordScreen() {
   const { vehicleId } = useLocalSearchParams<{ vehicleId?: string }>();
   const cameraRef = useRef<Camera>(null);
-  const device = useCameraDevice();
-  const format = useCameraFormat(device);
+  const {
+    device,
+    format,
+    zoom: cameraZoom,
+    exposure,
+    stabilizationMode,
+    setZoom,
+  } = useCameraControls();
 
   const status = useRecordingStore((s) => s.status);
   const setStatus = useRecordingStore((s) => s.setStatus);
   const latestVideoPath = useRecordingStore((s) => s.latestVideoPath);
-
-  const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
-  const videoStabilizationMode = useCameraStore((s) => s.videoStabilizationMode);
-  const isHDREnabled = useCameraStore((s) => s.isHDREnabled);
-  const storeZoom = useCameraStore((s) => s.zoom);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
 
@@ -117,7 +117,7 @@ export function RecordScreen() {
   const { frameProcessor, detectionBBox } = useVehicleDetection();
   const { startRecording, stopRecording } = useVideoRecorder(cameraRef, vehicleId ?? null);
   const { focusRing, handleFocusTap } = useTouchFocus(cameraRef);
-  const { zoom, gesture: pinchGesture } = usePinchZoom(device, storeZoom, () => {});
+  const { zoom, gesture: pinchGesture } = usePinchZoom(device, cameraZoom, setZoom);
 
   // Orientation gate + roll angle sensor hooks
   const { isLandscape, orientation: deviceOrientation } = useOrientationGate();
@@ -171,8 +171,8 @@ export function RecordScreen() {
 
   // Sync settings panel zoom → SharedValue (UI thread, no re-render)
   useEffect(() => {
-    zoom.value = storeZoom;
-  }, [storeZoom, zoom]);
+    zoom.value = cameraZoom;
+  }, [cameraZoom, zoom]);
 
   const animatedCameraProps = useAnimatedProps(() => ({ zoom: zoom.value }));
 
@@ -305,9 +305,8 @@ export function RecordScreen() {
             frameProcessor={frameProcessor}
             animatedProps={animatedCameraProps}
             outputOrientation="device"
-            exposure={exposureCompensation}
-            videoStabilizationMode={videoStabilizationMode}
-            videoHdr={isHDREnabled}
+            exposure={exposure}
+            videoStabilizationMode={stabilizationMode}
             enableZoomGesture={false}
           />
         </View>

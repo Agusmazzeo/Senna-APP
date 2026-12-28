@@ -8,8 +8,9 @@ import {
 } from 'react-native';
 import { Colors, Spacing, Radius, FontFamily, CameraHUD } from '@shared/ui/tokens';
 import { useCameraStore } from '@store/index';
-import { useCameraDevices } from 'react-native-vision-camera';
-import type { StabilizationMode } from '@store/cameraStore';
+import { useCameraControls } from '@features/camera/hooks/useCameraControls';
+import { useHasUltraWide } from '@features/camera/hooks/useCameraDevice';
+import { EV_UI_STEP, clampExposure } from '@features/camera/utils/cameraSettings';
 
 interface Props {
   visible: boolean;
@@ -18,23 +19,17 @@ interface Props {
 }
 
 export function CameraSettingsPanel({ visible, bottomOffset, topOffset }: Props) {
-  const zoom = useCameraStore((s) => s.zoom);
-  const setZoom = useCameraStore((s) => s.setZoom);
-  const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
   const setExposureCompensation = useCameraStore((s) => s.setExposureCompensation);
-  const videoStabilizationMode = useCameraStore((s) => s.videoStabilizationMode);
   const setVideoStabilizationMode = useCameraStore((s) => s.setVideoStabilizationMode);
-  const isHDREnabled = useCameraStore((s) => s.isHDREnabled);
-  const setHDR = useCameraStore((s) => s.setHDR);
   const activeLens = useCameraStore((s) => s.activeLens);
   const setActiveLens = useCameraStore((s) => s.setActiveLens);
 
-  const devices = useCameraDevices();
-  const hasUltraWide = devices.some(
-    (d) => d.position === 'back' && d.physicalDevices.includes('ultra-wide-angle-camera'),
-  );
+  const { zoom, setZoom, zoomPresets, ev, evRange, stabilizationModes, stabilizationMode } =
+    useCameraControls();
+  const hasUltraWide = useHasUltraWide();
 
-  const clampEV = (val: number) => Math.round(Math.min(2, Math.max(-2, val)) * 10) / 10;
+  const stepExposure = (direction: 1 | -1) =>
+    setExposureCompensation(clampExposure(ev + direction * EV_UI_STEP, evRange));
 
   if (!visible) return null;
 
@@ -44,33 +39,29 @@ export function CameraSettingsPanel({ visible, bottomOffset, topOffset }: Props)
   return (
     <View style={[styles.panel, { bottom: panelBottom, top: panelTop }]}>
       <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
-      {/* Exposure */}
-      <View style={styles.row}>
-        <Text style={styles.label}>EV</Text>
-        <View style={styles.controls}>
-          <TouchableOpacity
-            style={styles.stepBtn}
-            onPress={() => setExposureCompensation(clampEV(exposureCompensation - 0.5))}
-          >
-            <Text style={styles.stepBtnText}>−</Text>
-          </TouchableOpacity>
-          <Text style={styles.valueText}>
-            {exposureCompensation >= 0 ? '+' : ''}{exposureCompensation.toFixed(1)}
-          </Text>
-          <TouchableOpacity
-            style={styles.stepBtn}
-            onPress={() => setExposureCompensation(clampEV(exposureCompensation + 0.5))}
-          >
-            <Text style={styles.stepBtnText}>+</Text>
-          </TouchableOpacity>
+      {/* Exposure — only when the camera allows it */}
+      {evRange != null && (
+        <View style={styles.row}>
+          <Text style={styles.label}>EV</Text>
+          <View style={styles.controls}>
+            <TouchableOpacity style={styles.stepBtn} onPress={() => stepExposure(-1)}>
+              <Text style={styles.stepBtnText}>−</Text>
+            </TouchableOpacity>
+            <Text style={styles.valueText}>
+              {ev >= 0 ? '+' : ''}{ev.toFixed(1)}
+            </Text>
+            <TouchableOpacity style={styles.stepBtn} onPress={() => stepExposure(1)}>
+              <Text style={styles.stepBtnText}>+</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
 
       {/* Zoom */}
       <View style={styles.row}>
         <Text style={styles.label}>ZOOM</Text>
         <View style={styles.controls}>
-          {([1, 2] as const).map((z) => (
+          {zoomPresets.map((z) => (
             <TouchableOpacity
               key={z}
               style={[styles.segBtn, zoom === z && styles.segBtnActive]}
@@ -84,20 +75,21 @@ export function CameraSettingsPanel({ visible, bottomOffset, topOffset }: Props)
         </View>
       </View>
 
-      {/* Stabilization */}
+      {/* Stabilization — only when there is something to choose */}
+      {stabilizationModes.length > 1 && (
       <View style={styles.row}>
         <Text style={styles.label}>STAB</Text>
         <View style={styles.controls}>
-          {(['auto', 'cinematic', 'off'] as StabilizationMode[]).map((mode) => (
+          {stabilizationModes.map((mode) => (
             <TouchableOpacity
               key={mode}
-              style={[styles.segBtn, videoStabilizationMode === mode && styles.segBtnActive]}
+              style={[styles.segBtn, stabilizationMode === mode && styles.segBtnActive]}
               onPress={() => setVideoStabilizationMode(mode)}
             >
               <Text
                 style={[
                   styles.segBtnText,
-                  videoStabilizationMode === mode && styles.segBtnTextActive,
+                  stabilizationMode === mode && styles.segBtnTextActive,
                 ]}
               >
                 {mode.toUpperCase()}
@@ -106,27 +98,7 @@ export function CameraSettingsPanel({ visible, bottomOffset, topOffset }: Props)
           ))}
         </View>
       </View>
-
-      {/* HDR */}
-      <View style={styles.row}>
-        <Text style={styles.label}>HDR</Text>
-        <View style={styles.controls}>
-          {(['on', 'off'] as const).map((val) => {
-            const active = val === 'on' ? isHDREnabled : !isHDREnabled;
-            return (
-              <TouchableOpacity
-                key={val}
-                style={[styles.segBtn, active && styles.segBtnActive]}
-                onPress={() => setHDR(val === 'on')}
-              >
-                <Text style={[styles.segBtnText, active && styles.segBtnTextActive]}>
-                  {val.toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
+      )}
 
       {/* Lens — only when ultraWide camera present */}
       {hasUltraWide && (

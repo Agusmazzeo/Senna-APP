@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Linking } from 'react-native';
 import { Camera, useCameraPermission } from 'react-native-vision-camera';
-import { useCameraDevice } from '@features/camera/hooks/useCameraDevice';
-import { useCameraFormat } from '@features/camera/hooks/useCameraFormat';
+import { useCameraControls } from '@features/camera/hooks/useCameraControls';
 import { useCameraStore, useCaptureSessionStore } from '@store/index';
 import { Colors, FontFamily, Spacing, StatusBanner, ZIndex } from '@shared/ui';
 import { toFileUri } from '@shared/utils/fileUri';
@@ -15,12 +14,9 @@ import { CameraSettingsSheet } from './CameraSettingsSheet';
 export function PhotoCaptureScreen() {
   const { hasPermission, requestPermission } = useCameraPermission();
   const cameraRef = useRef<Camera>(null);
-  const device = useCameraDevice();
-  const format = useCameraFormat(device);
+  const { device, format, zoom, exposure } = useCameraControls();
 
   const flashMode = useCameraStore((s) => s.flashMode);
-  const zoom = useCameraStore((s) => s.zoom);
-  const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
 
   const slug = useCaptureSessionStore((s) => s.activeShotlistItemSlug);
   const shotlistItemID = useCaptureSessionStore((s) => s.activeShotlistItemID);
@@ -111,7 +107,7 @@ export function PhotoCaptureScreen() {
         photo={true}
         torch={flashMode === 'on' ? 'on' : 'off'}
         zoom={zoom}
-        exposure={exposureCompensation}
+        exposure={exposure}
         enableZoomGesture={false}
       />
 

@@ -43,3 +43,5 @@ yarn-error.*
 /.claude
 /.agents
 /ai_docs
+# local Expo module build output
+/modules/*/android/build/

@@ -7,6 +7,9 @@ import { useCameraStore } from '@store/index';
 import { useSettingsStore } from '@store/index';
 import { Colors, FontFamily, Spacing, Radius } from '@shared/ui';
 import type { FlashMode, LensType } from '@features/camera';
+import { useCameraControls } from '@features/camera/hooks/useCameraControls';
+import { useHasUltraWide } from '@features/camera/hooks/useCameraDevice';
+import { EV_UI_STEP, clampExposure } from '@features/camera/utils/cameraSettings';
 
 interface CameraSettingsSheetProps {
   visible: boolean;
@@ -24,21 +27,16 @@ const LENS_OPTIONS: { label: string; value: LensType }[] = [
   { label: 'Gran angular', value: 'ultraWide' },
 ];
 
-const EV_STEP = 0.5;
-const EV_MIN = -2;
-const EV_MAX = 2;
-
 export function CameraSettingsSheet({ visible, onClose }: CameraSettingsSheetProps) {
   const slideAnim = useRef(new Animated.Value(600)).current;
 
   const flashMode = useCameraStore((s) => s.flashMode);
   const activeLens = useCameraStore((s) => s.activeLens);
-  const exposureCompensation = useCameraStore((s) => s.exposureCompensation);
-  const isHDREnabled = useCameraStore((s) => s.isHDREnabled);
   const setFlashMode = useCameraStore((s) => s.setFlashMode);
   const setActiveLens = useCameraStore((s) => s.setActiveLens);
   const setExposureCompensation = useCameraStore((s) => s.setExposureCompensation);
-  const setHDR = useCameraStore((s) => s.setHDR);
+  const { ev, evRange } = useCameraControls();
+  const hasUltraWide = useHasUltraWide();
 
   const showGrid = useSettingsStore((s) => s.showGrid);
   const hapticFeedback = useSettingsStore((s) => s.hapticFeedback);
@@ -54,10 +52,7 @@ export function CameraSettingsSheet({ visible, onClose }: CameraSettingsSheetPro
   }, [visible, slideAnim]);
 
   function stepExposure(direction: 1 | -1) {
-    const next = Math.round((exposureCompensation + direction * EV_STEP) * 10) / 10;
-    if (next >= EV_MIN && next <= EV_MAX) {
-      setExposureCompensation(next);
-    }
+    setExposureCompensation(clampExposure(ev + direction * EV_UI_STEP, evRange));
   }
 
   function formatEV(ev: number) {
@@ -115,7 +110,7 @@ export function CameraSettingsSheet({ visible, onClose }: CameraSettingsSheetPro
         <View style={styles.row}>
           <Text style={styles.rowLabel}>Lente</Text>
           <View style={styles.pillGroup}>
-            {LENS_OPTIONS.map((opt) => (
+            {LENS_OPTIONS.filter((o) => o.value === 'wide' || hasUltraWide).map((opt) => (
               <TouchableOpacity
                 key={opt.value}
                 style={[styles.pill, activeLens === opt.value && styles.pillActive]}
@@ -132,45 +127,31 @@ export function CameraSettingsSheet({ visible, onClose }: CameraSettingsSheetPro
 
         <View style={styles.divider} />
 
-        {/* Exposure */}
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Exposición</Text>
-          <View style={styles.evControl}>
-            <TouchableOpacity
-              style={[styles.evBtn, exposureCompensation <= EV_MIN && styles.evBtnDisabled]}
-              onPress={() => stepExposure(-1)}
-              disabled={exposureCompensation <= EV_MIN}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.evBtnText}>−</Text>
-            </TouchableOpacity>
-            <Text style={styles.evValue}>{formatEV(exposureCompensation)}</Text>
-            <TouchableOpacity
-              style={[styles.evBtn, exposureCompensation >= EV_MAX && styles.evBtnDisabled]}
-              onPress={() => stepExposure(1)}
-              disabled={exposureCompensation >= EV_MAX}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.evBtnText}>+</Text>
-            </TouchableOpacity>
+        {/* Exposure — only when the camera allows it */}
+        {evRange != null && (
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Exposición</Text>
+            <View style={styles.evControl}>
+              <TouchableOpacity
+                style={[styles.evBtn, ev <= evRange.min && styles.evBtnDisabled]}
+                onPress={() => stepExposure(-1)}
+                disabled={ev <= evRange.min}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.evBtnText}>−</Text>
+              </TouchableOpacity>
+              <Text style={styles.evValue}>{formatEV(ev)}</Text>
+              <TouchableOpacity
+                style={[styles.evBtn, ev >= evRange.max && styles.evBtnDisabled]}
+                onPress={() => stepExposure(1)}
+                disabled={ev >= evRange.max}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.evBtnText}>+</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* HDR */}
-        <View style={styles.row}>
-          <View style={styles.rowLabelGroup}>
-            <Text style={styles.rowLabel}>HDR</Text>
-            <Text style={styles.rowSub}>Mayor rango dinámico</Text>
-          </View>
-          <Switch
-            value={isHDREnabled}
-            onValueChange={setHDR}
-            trackColor={{ false: 'rgba(255,255,255,0.15)', true: Colors.accent }}
-            thumbColor={Colors.white}
-          />
-        </View>
+        )}
 
         {/* ── Overlay section ── */}
         <Text style={[styles.sectionLabel, { marginTop: Spacing.xl }]}>Superposición</Text>

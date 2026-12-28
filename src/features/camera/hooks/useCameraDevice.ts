@@ -3,28 +3,37 @@ import {
   useCameraDevices,
 } from 'react-native-vision-camera';
 import { useCameraStore } from '@store/index';
-import type { LensType } from '../types';
+import { zoomsToUltraWide } from '../utils/cameraSettings';
 
 /**
- * Maps our internal LensType to VisionCamera's physical device type.
- * Falls back to 'back' (wide) if the requested lens is unavailable.
+ * Picks the back camera for the selected lens.
+ *
+ * Phones with a logical multi-camera keep one device for both lenses and switch
+ * by zoom. Others need the separate ultra-wide device.
  */
 export function useCameraDevice() {
   const activeLens = useCameraStore((s) => s.activeLens);
   const devices = useCameraDevices();
-
-  // VisionCamera 4.x: useCameraDevice returns single best device
-  // We need to pick based on lens preference
   const wideDevice = useVisionCameraDevice('back');
-  const ultraWideDevice = devices.find(
-    (d) =>
-      d.position === 'back' &&
-      d.physicalDevices.includes('ultra-wide-angle-camera'),
-  );
 
-  if (activeLens === 'ultraWide' && ultraWideDevice != null) {
-    return ultraWideDevice;
+  if (activeLens === 'ultraWide' && wideDevice != null && !zoomsToUltraWide(wideDevice)) {
+    return findUltraWide(devices) ?? wideDevice;
   }
 
   return wideDevice;
+}
+
+function findUltraWide(devices: ReturnType<typeof useCameraDevices>) {
+  return devices.find(
+    (d) => d.position === 'back' && d.physicalDevices.includes('ultra-wide-angle-camera'),
+  );
+}
+
+/** Whether the phone can offer an ultra-wide lens at all. */
+export function useHasUltraWide(): boolean {
+  const devices = useCameraDevices();
+  const wideDevice = useVisionCameraDevice('back');
+  return (
+    (wideDevice != null && zoomsToUltraWide(wideDevice)) || findUltraWide(devices) != null
+  );
 }
