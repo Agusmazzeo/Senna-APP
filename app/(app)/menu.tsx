@@ -19,6 +19,7 @@ import {
   Colors, TextStyle, Spacing, Radius, Shadow, FontFamily,
   BottomNav, FilterTabs, SkeletonRow, StatusPill, DropdownBanner,
 } from '@shared/ui';
+import { TrashIcon } from '@shared/ui/TrashIcon';
 import type { SavedVehicle } from '@features/vehicle/types';
 import { useVehicleImages } from '@features/vehicle/hooks/useVehicleImages';
 
@@ -84,23 +85,6 @@ const swipeStyles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
-
-function TrashIcon() {
-  return (
-    <View style={{ width: 18, height: 22 }}>
-      {/* Handle */}
-      <View style={{ position: 'absolute', top: 0, left: 5, width: 8, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />
-      {/* Lid */}
-      <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />
-      {/* Body */}
-      <View style={{ position: 'absolute', top: 8, left: 1, right: 1, bottom: 0, borderWidth: 1.5, borderColor: '#fff', borderRadius: 2 }} />
-      {/* Lines */}
-      <View style={{ position: 'absolute', top: 11, bottom: 3, left: 5, width: 1.5, borderRadius: 1, backgroundColor: '#fff' }} />
-      <View style={{ position: 'absolute', top: 11, bottom: 3, left: 8.5, width: 1.5, borderRadius: 1, backgroundColor: '#fff' }} />
-      <View style={{ position: 'absolute', top: 11, bottom: 3, left: 12, width: 1.5, borderRadius: 1, backgroundColor: '#fff' }} />
-    </View>
-  );
-}
 
 function SwipeableVehicleRow({
   vehicle,

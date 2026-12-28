@@ -12,6 +12,7 @@ import {
   Colors, TextStyle, Spacing, Radius, Shadow, FontFamily,
 } from '@shared/ui';
 import { ProgressRing } from '@shared/ui';
+import { TrashIcon } from '@shared/ui/TrashIcon';
 import { getVehicle, uploadHeroImage, setImagePrimary } from '../services/vehicleApiService';
 import type { ApiVehicle } from '../types';
 import { LicensePlate } from './LicensePlate';
@@ -20,6 +21,7 @@ import { useVideoPlayer, VideoView, type StatusChangeEventPayload } from 'expo-v
 import { useEventListener } from 'expo';
 import { useVehicleVideo } from '../hooks/useVehicleVideo';
 import { SpinViewer } from './SpinViewer';
+import { SpinViewerFullscreen } from './SpinViewerFullscreen';
 import { useVehicle360Frames } from '../hooks/useVehicle360Frames';
 import { apiFetch } from '@shared/api/client';
 import { useRecordingStore } from '@store/recordingStore';
@@ -143,6 +145,7 @@ export function VehicleDetailScreen() {
   const { images: vehicleImages, refetch: refetchImages } = useVehicleImages(id ?? null);
   const { video: vehicleVideo, loading: videoLoading, refetch: refetchVideo } = useVehicleVideo(id ?? null);
   const spinFrames = useVehicle360Frames(id ?? null, vehicleVideo?.status === 'processed');
+  const [spinFullscreen, setSpinFullscreen] = useState(false);
 
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
   const deleteLocalRecording = useRecordingStore((s) => s.deleteRecording);
@@ -335,9 +338,12 @@ export function VehicleDetailScreen() {
 
   function handleDeleteVideo() {
     if (!id) return;
+    const hasSpin = vehicleVideo?.status === 'processed';
     Alert.alert(
-      '¿Eliminar el video?',
-      'Esta acción no se puede deshacer.',
+      hasSpin ? '¿Eliminar la vista 360?' : '¿Eliminar el video?',
+      hasSpin
+        ? 'Se eliminarán el video y su vista 360 para que puedas subir uno nuevo. Esta acción no se puede deshacer.'
+        : 'Esta acción no se puede deshacer.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -353,6 +359,7 @@ export function VehicleDetailScreen() {
               resetVideoUpload();
             } catch (e: unknown) {
               console.error('Delete video failed:', e);
+              Alert.alert('Error', 'No se pudo eliminar el video. Intenta de nuevo.');
             }
           },
         },
@@ -617,6 +624,18 @@ export function VehicleDetailScreen() {
           <View style={styles.cardHeader}>
             <View style={styles.cardAccentBar} />
             <Text style={styles.cardTitle}>Video 360</Text>
+            {!videoLoading && vehicleVideo?.status === 'processed' && (
+              <TouchableOpacity
+                style={styles.headerIconBtn}
+                onPress={handleDeleteVideo}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Eliminar vista 360"
+                hitSlop={8}
+              >
+                <TrashIcon color="#EF4444" />
+              </TouchableOpacity>
+            )}
           </View>
 
           {videoLoading ? (
@@ -676,7 +695,8 @@ export function VehicleDetailScreen() {
               </TouchableOpacity>
             )
           ) : (
-            <View style={styles.videoSection}>
+            // The 360 view brings its own thin margin, so it can span the card
+            <View style={vehicleVideo.status === 'processed' ? undefined : styles.videoSection}>
               {vehicleVideo.status === 'uploaded' && (
                 <>
                   <VideoSection cdnUrl={vehicleVideo.cdn_url} />
@@ -731,13 +751,19 @@ export function VehicleDetailScreen() {
                 </View>
               )}
               {vehicleVideo.status === 'processed' && (
-                <View style={styles.videoStatusRow}>
-                  <View style={[styles.pill, { backgroundColor: 'rgba(16,185,129,0.15)', borderColor: 'rgba(16,185,129,0.30)' }]}>
-                    <View style={[styles.pillDot, { backgroundColor: Colors.success }]} />
-                    <Text style={[styles.pillText, { color: Colors.success }]}>Procesado</Text>
+                spinFrames.length > 0 ? (
+                  <View style={styles.spinWrap}>
+                    <SpinViewer urls={spinFrames} onExpand={() => setSpinFullscreen(true)} />
                   </View>
-                  {spinFrames.length > 0 && <SpinViewer urls={spinFrames} />}
-                </View>
+                ) : (
+                  // Until the frames arrive, so the card is never blank
+                  <View style={styles.videoStatusRow}>
+                    <View style={[styles.pill, { backgroundColor: 'rgba(16,185,129,0.15)', borderColor: 'rgba(16,185,129,0.30)' }]}>
+                      <View style={[styles.pillDot, { backgroundColor: Colors.success }]} />
+                      <Text style={[styles.pillText, { color: Colors.success }]}>Procesado</Text>
+                    </View>
+                  </View>
+                )
               )}
               {vehicleVideo.status === 'failed' && (
                 <View style={styles.videoStatusRow}>
@@ -822,6 +848,10 @@ export function VehicleDetailScreen() {
 
         <View style={styles.bottomSafe} />
       </ScrollView>
+
+      {spinFullscreen && spinFrames.length > 0 && (
+        <SpinViewerFullscreen urls={spinFrames} onClose={() => setSpinFullscreen(false)} />
+      )}
 
       {/* ── Lightbox ──────────────────────────────────────────────────────── */}
       <Modal
@@ -1414,6 +1444,9 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.sansMedium,
     fontSize: 14,
   },
+  // Negative margin keeps the header the same height as the other cards'
+  headerIconBtn: { padding: Spacing.xs, marginVertical: -Spacing.sm },
+  spinWrap: { padding: Spacing.xs },
   videoStatusRow: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.md,

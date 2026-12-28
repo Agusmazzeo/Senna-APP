@@ -1,4 +1,4 @@
-import { frameForDrag, loadOrder, nearestLoaded } from '../spinFrames';
+import { clampZoom, frameForDrag, loadOrder, nearestLoaded } from '../spinFrames';
 
 describe('spinFrames', () => {
   it('loads every 8th frame first, then fills in, each once', () => {
@@ -20,4 +20,9 @@ describe('spinFrames', () => {
     expect(frameForDrag(0, -90, 360, 64)).toBe(48);
     expect(frameForDrag(7, 100, 0, 64)).toBe(7);
   });
+});
+
+it('limits the zoom and keeps the picture covering its frame', () => {
+  expect(clampZoom({ scale: 9, x: 999, y: -999 }, 200, 100)).toEqual({ scale: 3, x: 200, y: -100 });
+  expect(clampZoom({ scale: 0.5, x: 40, y: 40 }, 200, 100)).toEqual({ scale: 1, x: 0, y: 0 });
 });

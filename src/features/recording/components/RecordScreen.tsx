@@ -83,8 +83,8 @@ function MenuIcon() {
 }
 
 function getTopBarText(statusVal: RecordingStatus, progress: number, alertActive: boolean): string {
-  if (statusVal === 'idle') return 'Posiciona el auto y presiona grabar';
-  if (statusVal === 'calibrating') return 'Posiciona el auto y presiona grabar';
+  if (statusVal === 'idle') return 'Párate frente al auto y presiona grabar';
+  if (statusVal === 'calibrating') return 'Párate frente al auto y presiona grabar';
   if (statusVal === 'countdown') return 'Distancia ideal | Manten el telefono firme';
   if (statusVal === 'recording') {
     if (alertActive) return 'Mas despacio! Estas caminando muy rapido';
