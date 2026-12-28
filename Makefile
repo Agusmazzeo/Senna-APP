@@ -9,6 +9,13 @@ export JAVA_HOME    := /Applications/Android Studio.app/Contents/jbr/Contents/Ho
 export ANDROID_HOME := /Users/E67244/Library/Android/sdk
 export PATH         := $(HOME)/.nvm/versions/node/v22.15.0/bin:$(ANDROID_HOME)/platform-tools:$(PATH)
 
+# The app on the phone is signed with this key. An APK signed with any other one
+# (such as android/app/debug.keystore, used by `expo run:android`) is rejected.
+SIGNING := -Pandroid.injected.signing.store.file=$(HOME)/.android/debug.keystore \
+	-Pandroid.injected.signing.store.password=android \
+	-Pandroid.injected.signing.key.alias=androiddebugkey \
+	-Pandroid.injected.signing.key.password=android
+
 JS_ERRORS := ReactNativeJS|Worklets|TypeError|ReferenceError|Cannot read|OutOfMemoryError|FATAL|AndroidRuntime|LOG
 JS_IGNORE := CamX\|ChiX\|Unihal\|CameraService\|CameraDevice\|IQMod\|SemWifi\|CameraManager
 
@@ -21,8 +28,8 @@ help:
 	@echo "  Senna  —  Android commands"
 	@echo ""
 	@echo "    make run-dev          Start Metro debugger (requires installed APK)"
-	@echo "    make build-install    Full native rebuild + install on device (requires Metro)"
-	@echo "    make build-standalone Bundle JS + install debug APK (works without Metro)"
+	@echo "    make build-install    Native debug build + install (then make run-dev for Metro)"
+	@echo "    make build-standalone Bundle JS + install release APK (works without Metro)"
 	@echo "    make build-release    Release APK — works standalone, no Metro needed"
 	@echo ""
 	@echo "  Switch APIs at runtime: Ajustes → Entorno."
@@ -51,25 +58,21 @@ run-dev:
 
 # ─── build-install ────────────────────────────────────────────────────────────
 # Full native rebuild + install. Run after adding native dependencies.
+# Installs over the existing app. Start Metro afterwards with `make run-dev`.
 
 build-install:
 	$(ADB) start-server
-	$(ADB) -s $(DEVICE) reverse tcp:8081 tcp:8081
-	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) expo run:android --device $(DEVICE)
+	cd android && ANDROID_SERIAL=$(DEVICE) EXPO_PUBLIC_APP_ENV=development \
+		./gradlew installDebug $(SIGNING)
 
 # ─── build-standalone ─────────────────────────────────────────────────────────
-# Embeds the JS bundle into the debug APK so it runs without Metro.
-# Slower than run-dev but works offline / disconnected from debugger.
+# Embeds the JS bundle into a release APK so it runs without Metro.
+# Installs over the existing app, keeping its data.
 
 build-standalone:
 	$(ADB) start-server
-	-$(ADB) -s $(DEVICE) uninstall $(PACKAGE)
-	cd android && JAVA_HOME="$(JAVA_HOME)" ANDROID_HOME="$(ANDROID_HOME)" \
-		EXPO_PUBLIC_APP_ENV=development ./gradlew installRelease \
-		-Pandroid.injected.signing.store.file=$(HOME)/.android/debug.keystore \
-		-Pandroid.injected.signing.store.password=android \
-		-Pandroid.injected.signing.key.alias=androiddebugkey \
-		-Pandroid.injected.signing.key.password=android
+	cd android && ANDROID_SERIAL=$(DEVICE) EXPO_PUBLIC_APP_ENV=development \
+		./gradlew installRelease $(SIGNING)
 	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
 
 # ─── build-release ────────────────────────────────────────────────────────────
