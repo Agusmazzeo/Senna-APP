@@ -15,34 +15,42 @@ export interface VehicleVideoData {
   updated_at: string;
 }
 
+const POLL_MS = 5000;
+
 export function useVehicleVideo(vehicleId: string | null) {
   const [video, setVideo] = useState<VehicleVideoData | null>(null);
   const [loading, setLoading] = useState(vehicleId != null);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchVideo = useCallback(async () => {
+  // silent: background poll, which must not show the spinner or surface errors
+  const fetchVideo = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!vehicleId) return;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      const data = await apiFetch<VehicleVideoData>(
-        `/api/v1/vehicles/${vehicleId}/video`,
-      );
-      setVideo(data);
+      setVideo(await apiFetch<VehicleVideoData>(`/api/v1/vehicles/${vehicleId}/video`));
     } catch (e: unknown) {
       if (e instanceof ApiError && e.status === 404) {
         setVideo(null);
-      } else {
+      } else if (!silent) {
         setError((e instanceof Error ? e.message : null) ?? 'Error fetching video');
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [vehicleId]);
 
   useEffect(() => {
     fetchVideo();
   }, [fetchVideo]);
+
+  useEffect(() => {
+    if (video?.status !== 'processing') return;
+    const timer = setInterval(() => { void fetchVideo({ silent: true }); }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [video?.status, fetchVideo]);
 
   return { video, loading, error, refetch: fetchVideo };
 }
