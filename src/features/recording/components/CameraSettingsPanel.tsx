@@ -131,9 +131,10 @@ export function CameraSettingsPanel({ visible, bottomOffset, topOffset }: Props)
 
 const styles = StyleSheet.create({
   panel: {
+    // Anchored under the settings button, only as wide as its rows need
     position: 'absolute',
-    left: Spacing.base,
     right: Spacing.base,
+    width: 280,
     backgroundColor: CameraHUD.glassBg,
     borderRadius: Radius.lg,
     borderWidth: 1,
