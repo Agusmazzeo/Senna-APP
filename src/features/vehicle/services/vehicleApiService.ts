@@ -1,5 +1,8 @@
-import { apiFetch } from '@shared/api';
-import { apiUpload } from '@shared/api/apiUpload';
+import { File, UploadTask, UploadType } from 'expo-file-system';
+import { apiFetch, ApiError } from '@shared/api';
+import { getSennaApiUrl } from '@shared/api/config';
+import { useAuthStore } from '@store/authStore';
+import { toFileUri } from '@shared/utils/fileUri';
 import type { VehicleDraft, ApiVehicle, VehicleImage } from '../types';
 
 export async function createVehicle(draft: VehicleDraft): Promise<ApiVehicle> {
@@ -52,11 +55,28 @@ export async function deleteVehicle(id: string): Promise<void> {
   await apiFetch(`/api/v1/my/vehicles/${id}`, { method: 'DELETE' });
 }
 
+// Uses UploadTask: Expo's fetch rejects React Native's { uri } FormData parts
 export async function uploadHeroImage(vehicleId: string, uri: string, contentType: string): Promise<VehicleImage> {
-  const form = new FormData();
-  form.append('image_type', 'exterior');
-  form.append('file', { uri, name: 'hero.jpg', type: contentType } as unknown as Blob);
-  return apiUpload<VehicleImage>(`/api/v1/my/vehicles/${vehicleId}/images`, form);
+  const token = useAuthStore.getState().token;
+  const url = `${getSennaApiUrl()}/api/v1/my/vehicles/${vehicleId}/images`;
+
+  const task = new UploadTask(new File(toFileUri(uri)), url, {
+    uploadType: UploadType.MULTIPART,
+    fieldName: 'file',
+    mimeType: contentType,
+    parameters: { image_type: 'exterior' },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    httpMethod: 'POST',
+  });
+
+  const result = await task.uploadAsync();
+  let body: unknown = null;
+  try { body = JSON.parse(result.body); } catch {}
+
+  if (result.status < 200 || result.status >= 300) {
+    throw new ApiError(result.status, body);
+  }
+  return body as VehicleImage;
 }
 
 export async function setImagePrimary(vehicleId: string, imageId: string): Promise<void> {

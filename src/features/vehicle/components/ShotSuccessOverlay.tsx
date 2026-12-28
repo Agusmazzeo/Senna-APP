@@ -7,8 +7,8 @@ interface ShotSuccessOverlayProps {
   visible: boolean;
   photoPath: string | null;
   shotName: string;
-  capturedCount: number;
-  total: number;
+  capturedCount?: number;
+  total?: number;
   onRetake: () => void;
   onDone: () => void;
 }
@@ -36,7 +36,7 @@ export function ShotSuccessOverlay({
         <View style={styles.shotBadge}>
           <Text style={styles.shotBadgeText}>{shotName}</Text>
         </View>
-        <Text style={styles.counter}>{capturedCount} / {total}</Text>
+        {total != null && <Text style={styles.counter}>{capturedCount} / {total}</Text>}
       </View>
 
       {/* Bottom action bar */}

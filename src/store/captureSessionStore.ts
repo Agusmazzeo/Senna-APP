@@ -10,6 +10,9 @@ interface CaptureSessionState {
   shotlistTotal: number | null;
   capturedPhotos: Record<string, { uri: string; capturedAt: number; shotlistItemID?: string }>;
   approvalStatus: Record<string, ApprovalStatus>;
+  /** Hero photo accepted on the capture screen, waiting for the detail screen to upload it. */
+  pendingHeroPhoto: { vehicleID: string; uri: string } | null;
+  setPendingHeroPhoto: (photo: { vehicleID: string; uri: string } | null) => void;
   setVehicleID: (id: string) => void;
   setActiveShotlistItemSlug: (slug: string | null) => void;
   setActiveShotlistItemID: (id: string | null) => void;
@@ -28,6 +31,8 @@ export const useCaptureSessionStore = create<CaptureSessionState>()((set) => ({
   shotlistTotal: null,
   capturedPhotos: {},
   approvalStatus: {},
+  pendingHeroPhoto: null,
+  setPendingHeroPhoto: (photo) => set({ pendingHeroPhoto: photo }),
   setVehicleID: (id) => set({ vehicleID: id }),
   setActiveShotlistItemSlug: (slug) => set({ activeShotlistItemSlug: slug }),
   setActiveShotlistItemID: (id) => set({ activeShotlistItemID: id }),

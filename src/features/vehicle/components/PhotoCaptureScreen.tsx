@@ -5,22 +5,28 @@ import { useCameraControls } from '@features/camera/hooks/useCameraControls';
 import { useCameraStore, useCaptureSessionStore } from '@store/index';
 import { Colors, FontFamily, Spacing, StatusBanner, ZIndex } from '@shared/ui';
 import { toFileUri } from '@shared/utils/fileUri';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ShotGuideOverlay } from './ShotGuideOverlay';
 import { ShotSuccessOverlay } from './ShotSuccessOverlay';
 import { QualityAlertSheet } from './QualityAlertSheet';
 import { CameraSettingsSheet } from './CameraSettingsSheet';
 
 export function PhotoCaptureScreen() {
+  // Set when taking a vehicle's hero photo instead of a shotlist angle
+  const { heroVehicleId } = useLocalSearchParams<{ heroVehicleId?: string }>();
+  const isHero = heroVehicleId != null;
   const { hasPermission, requestPermission } = useCameraPermission();
   const cameraRef = useRef<Camera>(null);
   const { device, format, zoom, exposure } = useCameraControls();
 
   const flashMode = useCameraStore((s) => s.flashMode);
 
-  const slug = useCaptureSessionStore((s) => s.activeShotlistItemSlug);
+  const activeSlug = useCaptureSessionStore((s) => s.activeShotlistItemSlug);
   const shotlistItemID = useCaptureSessionStore((s) => s.activeShotlistItemID);
-  const description = useCaptureSessionStore((s) => s.activeItemDescription);
+  const activeDescription = useCaptureSessionStore((s) => s.activeItemDescription);
+  const setPendingHeroPhoto = useCaptureSessionStore((s) => s.setPendingHeroPhoto);
+  const slug = isHero ? 'Foto principal' : activeSlug;
+  const description = isHero ? null : activeDescription;
   const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
   const setCapturedPhoto = useCaptureSessionStore((s) => s.setCapturedPhoto);
 
@@ -57,7 +63,11 @@ export function PhotoCaptureScreen() {
 
   function handleKeep() {
     if (slug == null || pendingPhotoPath == null) return;
-    setCapturedPhoto(slug, toFileUri(pendingPhotoPath), shotlistItemID ?? undefined);
+    if (isHero) {
+      setPendingHeroPhoto({ vehicleID: heroVehicleId, uri: toFileUri(pendingPhotoPath) });
+    } else {
+      setCapturedPhoto(slug, toFileUri(pendingPhotoPath), shotlistItemID ?? undefined);
+    }
     setPendingPhotoPath(null);
     setTaking(false);
     router.back();
@@ -113,7 +123,7 @@ export function PhotoCaptureScreen() {
 
       <ShotGuideOverlay
         shotName={slug}
-        progressDots={{ done: capturedCount, total: 18 }}
+        progressDots={{ done: capturedCount, total: isHero ? 0 : 18 }}
         description={description}
         onClose={() => router.back()}
         onSettingsPress={() => setShowSettings(true)}
@@ -132,7 +142,7 @@ export function PhotoCaptureScreen() {
       {/* Shutter bar */}
       <View style={styles.shutterBar}>
         <View style={styles.shutterLeft}>
-          <Text style={styles.shutterCounter}>{capturedCount}</Text>
+          {!isHero && <Text style={styles.shutterCounter}>{capturedCount}</Text>}
         </View>
         <TouchableOpacity
           style={[styles.shutterBtn, taking && styles.shutterBtnDisabled]}
@@ -143,7 +153,7 @@ export function PhotoCaptureScreen() {
           <View style={styles.shutterInner} />
         </TouchableOpacity>
         <View style={styles.shutterRight}>
-          <Text style={styles.shutterCounter}>{capturedCount} / 18</Text>
+          {!isHero && <Text style={styles.shutterCounter}>{capturedCount} / 18</Text>}
         </View>
       </View>
 
@@ -152,8 +162,7 @@ export function PhotoCaptureScreen() {
         visible={pendingPhotoPath != null}
         photoPath={pendingPhotoPath}
         shotName={slug}
-        capturedCount={capturedCount + 1}
-        total={18}
+        {...(!isHero && { capturedCount: capturedCount + 1, total: 18 })}
         onRetake={handleRetake}
         onDone={handleKeep}
       />

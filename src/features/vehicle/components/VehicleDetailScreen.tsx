@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
   FlatList, Modal, useWindowDimensions, Alert, ActionSheetIOS, Platform, ActivityIndicator,
@@ -121,6 +121,8 @@ export function VehicleDetailScreen() {
   const capturedPhotos = useCaptureSessionStore((s) => s.capturedPhotos);
   const approvalStatus = useCaptureSessionStore((s) => s.approvalStatus);
   const setVehicleID = useCaptureSessionStore((s) => s.setVehicleID);
+  const pendingHeroPhoto = useCaptureSessionStore((s) => s.pendingHeroPhoto);
+  const setPendingHeroPhoto = useCaptureSessionStore((s) => s.setPendingHeroPhoto);
   const [apiVehicle, setApiVehicle] = useState<ApiVehicle | null>(null);
   const [heroUploading, setHeroUploading] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -136,7 +138,7 @@ export function VehicleDetailScreen() {
       if (idx != null) setLightboxIndex(idx);
     },
   ).current;
-  const { images: vehicleImages } = useVehicleImages(id ?? null);
+  const { images: vehicleImages, refetch: refetchImages } = useVehicleImages(id ?? null);
   const { video: vehicleVideo, loading: videoLoading, refetch: refetchVideo } = useVehicleVideo(id ?? null);
 
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
@@ -157,6 +159,28 @@ export function VehicleDetailScreen() {
     return () => { cancelled = true; };
   }, [id]);
 
+  const uploadHero = useCallback(async (uri: string, contentType: string) => {
+    if (!id) return;
+    setHeroUploading(true);
+    try {
+      const img = await uploadHeroImage(id, uri, contentType);
+      await setImagePrimary(id, img.id);
+      refetchImages();
+    } catch (e: unknown) {
+      Alert.alert('Error', 'No se pudo subir la imagen. Intenta de nuevo.');
+      console.error('Hero upload failed:', e);
+    } finally {
+      setHeroUploading(false);
+    }
+  }, [id, refetchImages]);
+
+  // Upload the photo accepted on the capture screen
+  useEffect(() => {
+    if (pendingHeroPhoto == null || pendingHeroPhoto.vehicleID !== id) return;
+    setPendingHeroPhoto(null);
+    void uploadHero(pendingHeroPhoto.uri, 'image/jpeg');
+  }, [pendingHeroPhoto, id, setPendingHeroPhoto, uploadHero]);
+
   // ── Not-found guard ────────────────────────────────────────────────────────
   if (!vehicle) {
     return (
@@ -173,7 +197,11 @@ export function VehicleDetailScreen() {
 
   // ── Derived values ─────────────────────────────────────────────────────────
   const title = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Vehículo';
-  const heroImageUrl = apiVehicle?.hero_image?.cdn_url ?? null;
+  // The owner's vehicle endpoint omits hero_image, so read the primary image from the list
+  const heroImageUrl =
+    vehicleImages.find((img) => img.is_primary === true)?.cdn_url ??
+    apiVehicle?.hero_image?.cdn_url ??
+    null;
   const features = vehicle.catalogConfig?.features ?? apiVehicle?.catalog_config?.features ?? [];
 
   const capturedSlugs = Object.keys(capturedPhotos);
@@ -228,38 +256,21 @@ export function VehicleDetailScreen() {
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
-  async function pickAndUploadHeroImage(source: 'camera' | 'gallery') {
+  function takeHeroPhoto() {
     if (!id) return;
-    let result: ImagePicker.ImagePickerResult;
-    if (source === 'camera') {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permiso requerido', 'Se necesita permiso de cámara para tomar una foto.');
-        return;
-      }
-      result = await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 0.9 });
-    } else {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permiso requerido', 'Se necesita acceso a la galería.');
-        return;
-      }
-      result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.9 });
+    router.push({ pathname: '/(app)/photo-capture', params: { heroVehicleId: id } });
+  }
+
+  async function pickAndUploadHeroImage() {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso requerido', 'Se necesita acceso a la galería.');
+      return;
     }
-    if (result.canceled || result.assets.length === 0) return;
-    const asset = result.assets[0];
-    setHeroUploading(true);
-    try {
-      const img = await uploadHeroImage(id, asset.uri, asset.mimeType ?? 'image/jpeg');
-      await setImagePrimary(id, img.id);
-      const updated = await getVehicle(id);
-      setApiVehicle(updated);
-    } catch (e: unknown) {
-      Alert.alert('Error', 'No se pudo subir la imagen. Intenta de nuevo.');
-      console.error('Hero upload failed:', e);
-    } finally {
-      setHeroUploading(false);
-    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.9 });
+    const asset = result.canceled ? undefined : result.assets[0];
+    if (asset == null) return;
+    await uploadHero(asset.uri, asset.mimeType ?? 'image/jpeg');
   }
 
   function handleHeroImagePress() {
@@ -271,15 +282,15 @@ export function VehicleDetailScreen() {
           cancelButtonIndex: 0,
         },
         (idx) => {
-          if (idx === 1) pickAndUploadHeroImage('camera');
-          else if (idx === 2) pickAndUploadHeroImage('gallery');
+          if (idx === 1) takeHeroPhoto();
+          else if (idx === 2) pickAndUploadHeroImage();
         },
       );
     } else {
       Alert.alert('Foto principal', 'Selecciona una opción', [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Tomar foto', onPress: () => pickAndUploadHeroImage('camera') },
-        { text: 'Elegir de galería', onPress: () => pickAndUploadHeroImage('gallery') },
+        { text: 'Tomar foto', onPress: () => takeHeroPhoto() },
+        { text: 'Elegir de galería', onPress: () => pickAndUploadHeroImage() },
       ]);
     }
   }
