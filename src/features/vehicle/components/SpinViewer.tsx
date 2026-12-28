@@ -15,7 +15,8 @@ export function SpinViewer({ urls }: { urls: string[] }) {
   const [width, setWidth] = useState(0);
   const [touched, setTouched] = useState(false);
   const frameRef = useRef(0);
-  const startRef = useRef(0);
+  const startRef = useRef({ frame: 0, x: 0 });
+  const spinTimer = useRef<ReturnType<typeof setInterval>>(undefined);
   frameRef.current = frame;
 
   useEffect(() => {
@@ -26,19 +27,26 @@ export function SpinViewer({ urls }: { urls: string[] }) {
       setFrame(steps % count);
       if (steps >= count) clearInterval(timer);
     }, AUTO_SPIN_MS);
+    spinTimer.current = timer;
     return () => clearInterval(timer);
   }, [ready, touched, count]);
 
   const pan = Gesture.Pan()
+    .withTestId('spin-pan')
     .runOnJS(true)
     .enabled(ready)
     .activeOffsetX([-8, 8])
     .failOffsetY([-12, 12])
-    .onBegin(() => {
+    // onStart, not onBegin: a tap or a vertical scroll must not count as a touch
+    .onStart((e) => {
+      clearInterval(spinTimer.current);
       setTouched(true);
-      startRef.current = frameRef.current;
+      startRef.current = { frame: frameRef.current, x: e.translationX };
     })
-    .onUpdate((e) => setFrame(frameForDrag(startRef.current, e.translationX, width, count)));
+    .onUpdate((e) => {
+      const { frame: from, x } = startRef.current;
+      setFrame(frameForDrag(from, e.translationX - x, width, count));
+    });
 
   const shown = nearestLoaded(frame, loaded, count);
   const step = (delta: number) => {

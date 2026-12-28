@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetch, ApiError } from '@shared/api/client';
 
 export interface VehicleVideoData {
@@ -16,29 +16,42 @@ export interface VehicleVideoData {
 }
 
 const POLL_MS = 5000;
+// A request still pending after this long no longer holds back polling (fetch has no timeout)
+const STALLED_MS = 30000;
 
 export function useVehicleVideo(vehicleId: string | null) {
   const [video, setVideo] = useState<VehicleVideoData | null>(null);
   const [loading, setLoading] = useState(vehicleId != null);
   const [error, setError] = useState<string | null>(null);
+  // Only the most recently started request may update state
+  const latest = useRef(0);
+  const pendingSince = useRef<number | null>(null);
 
   // silent: background poll, which must not show the spinner or surface errors
   const fetchVideo = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!vehicleId) return;
+    const request = ++latest.current;
+    pendingSince.current = Date.now();
     if (!silent) {
       setLoading(true);
       setError(null);
     }
     try {
-      setVideo(await apiFetch<VehicleVideoData>(`/api/v1/vehicles/${vehicleId}/video`));
+      const data = await apiFetch<VehicleVideoData>(`/api/v1/vehicles/${vehicleId}/video`);
+      if (request === latest.current) setVideo(data);
     } catch (e: unknown) {
+      if (request !== latest.current) return;
       if (e instanceof ApiError && e.status === 404) {
         setVideo(null);
       } else if (!silent) {
         setError((e instanceof Error ? e.message : null) ?? 'Error fetching video');
       }
     } finally {
-      if (!silent) setLoading(false);
+      // A silent poll may have superseded a visible fetch, so any latest request clears loading
+      if (request === latest.current) {
+        pendingSince.current = null;
+        setLoading(false);
+      }
     }
   }, [vehicleId]);
 
@@ -48,7 +61,12 @@ export function useVehicleVideo(vehicleId: string | null) {
 
   useEffect(() => {
     if (video?.status !== 'processing') return;
-    const timer = setInterval(() => { void fetchVideo({ silent: true }); }, POLL_MS);
+    const timer = setInterval(() => {
+      // Starting a poll over a pending request would discard its response
+      const since = pendingSince.current;
+      if (since != null && Date.now() - since < STALLED_MS) return;
+      void fetchVideo({ silent: true });
+    }, POLL_MS);
     return () => clearInterval(timer);
   }, [video?.status, fetchVideo]);
 
