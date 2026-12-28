@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
-  FlatList, Modal, useWindowDimensions, Alert, ActionSheetIOS, Platform,
+  FlatList, Modal, useWindowDimensions, Alert, ActionSheetIOS, Platform, ActivityIndicator,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
@@ -16,7 +16,8 @@ import { getVehicle, uploadHeroImage, setImagePrimary } from '../services/vehicl
 import type { ApiVehicle } from '../types';
 import { LicensePlate } from './LicensePlate';
 import { useVehicleImages } from '../hooks/useVehicleImages';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type StatusChangeEventPayload } from 'expo-video';
+import { useEventListener } from 'expo';
 import { useVehicleVideo } from '../hooks/useVehicleVideo';
 import { apiFetch } from '@shared/api/client';
 import { useRecordingStore } from '@store/recordingStore';
@@ -77,9 +78,28 @@ function SpecRow({ label, value, mono = false, odd }: {
 // ── Video section ─────────────────────────────────────────────────────────────
 
 function VideoSection({ cdnUrl }: { cdnUrl: string }) {
+  const [playerError, setPlayerError] = useState<string | null>(null);
+
   const player = useVideoPlayer(cdnUrl, (p) => {
     p.loop = false;
+    p.play();
   });
+
+  useEventListener(player, 'statusChange', ({ status, error }: StatusChangeEventPayload) => {
+    if (status === 'error') {
+      setPlayerError(error?.message ?? 'Error al cargar el video');
+    } else {
+      setPlayerError(null);
+    }
+  });
+
+  if (playerError) {
+    return (
+      <View style={[styles.videoPlayerWrap, styles.videoErrorWrap]}>
+        <Text style={styles.videoErrorText}>⚠ {playerError}</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.videoPlayerWrap}>
@@ -587,7 +607,10 @@ export function VehicleDetailScreen() {
 
           {videoLoading ? (
             <View style={styles.videoSection}>
-              <View style={styles.videoLoadingPlaceholder} />
+              <View style={styles.videoLoadingPlaceholder}>
+                <ActivityIndicator size="large" color={Colors.accent} />
+                <Text style={styles.videoLoadingText}>Cargando video…</Text>
+              </View>
             </View>
           ) : !vehicleVideo ? (
             latestRecordingForVehicle ? (
@@ -1208,11 +1231,20 @@ const styles = StyleSheet.create({
   },
 
   videoLoadingPlaceholder: {
-    height: 48,
+    height: 140,
     backgroundColor: 'rgba(15,25,35,0.06)',
     borderRadius: Radius.md,
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  videoLoadingText: {
+    fontFamily: FontFamily.mono,
+    fontSize: 12,
+    color: Colors.textMuted,
+    letterSpacing: 0.5,
   },
 
   // ── Notas ──
@@ -1320,6 +1352,23 @@ const styles = StyleSheet.create({
   videoPlayer: {
     width: '100%' as const,
     height: 200,
+  },
+  videoErrorWrap: {
+    height: 200,
+    backgroundColor: 'rgba(244,63,94,0.06)',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(244,63,94,0.20)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  videoErrorText: {
+    fontFamily: FontFamily.mono,
+    fontSize: 12,
+    color: Colors.danger,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.base,
   },
   videoActions: {
     flexDirection: 'row',

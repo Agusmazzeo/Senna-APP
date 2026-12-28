@@ -17,7 +17,7 @@ export interface VehicleVideoData {
 
 export function useVehicleVideo(vehicleId: string | null) {
   const [video, setVideo] = useState<VehicleVideoData | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(vehicleId != null);
   const [error, setError] = useState<string | null>(null);
 
   const fetchVideo = useCallback(async () => {

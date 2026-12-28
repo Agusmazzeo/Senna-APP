@@ -15,11 +15,13 @@ export function PermissionGate({ children }: { children?: React.ReactNode }) {
   const [deniedPermission, setDeniedPermission] = useState<DeniedPermission>(null);
 
   useEffect(() => {
-    checkRequiredPermissions().then((status) => {
-      if (status.allGranted) {
-        setState('granted');
-      } else {
-        requestRequiredPermissions().then((result) => {
+    checkRequiredPermissions()
+      .then((status) => {
+        if (status.allGranted) {
+          setState('granted');
+          return;
+        }
+        return requestRequiredPermissions().then((result) => {
           if (result.allGranted) {
             setState('granted');
           } else {
@@ -33,8 +35,11 @@ export function PermissionGate({ children }: { children?: React.ReactNode }) {
             }
           }
         });
-      }
-    });
+      })
+      .catch(() => {
+        setState('denied');
+        setDeniedPermission('camera-and-library');
+      });
   }, []);
 
   if (state === 'checking') {

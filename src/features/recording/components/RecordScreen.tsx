@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   StatusBar,
-  ActivityIndicator,
   useWindowDimensions,
   type ViewStyle,
 } from 'react-native';
@@ -40,7 +39,6 @@ import { CountdownRingOverlay } from './CountdownRingOverlay';
 import { TopDownRadarHUD } from './TopDownRadarHUD';
 import { useRecordingStore, useCameraStore } from '@store/index';
 import { useVehicleVideoStore } from '@store/vehicleVideoStore';
-import { uploadVehicleVideo } from '../services/vehicleVideoUploadService';
 import { CameraHUD, FontFamily } from '@shared/ui/tokens';
 import type { RecordingStatus } from '@features/recording';
 
@@ -111,10 +109,7 @@ export function RecordScreen() {
   const storeZoom = useCameraStore((s) => s.zoom);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
 
-  const setVideoUploadStatus = useVehicleVideoStore((s) => s.setUploadStatus);
-  const setVideoUploadError = useVehicleVideoStore((s) => s.setUploadError);
   const resetVideoUpload = useVehicleVideoStore((s) => s.reset);
 
   const { frameProcessor, detectionBBox } = useVehicleDetection();
@@ -207,38 +202,18 @@ export function RecordScreen() {
     };
   }, [status, elapsedSeconds]);
 
-  // Upload video then navigate to vehicle detail when recording save is complete
+  // Navigate to dedicated upload screen when recording is complete
   useEffect(() => {
     if (status !== 'complete' || latestVideoPath == null) return;
     setStatus('idle');
+    resetVideoUpload();
 
     if (vehicleId == null) {
       router.replace('/(app)/menu');
       return;
     }
 
-    const recording = useRecordingStore.getState().savedRecordings.find(
-      (r) => r.videoPath === latestVideoPath || `file://${r.videoPath}` === latestVideoPath,
-    );
-
-    if (recording == null) {
-      router.replace({ pathname: '/(app)/vehicle-detail', params: { id: vehicleId } });
-      return;
-    }
-
-    resetVideoUpload();
-    setIsUploading(true);
-    setVideoUploadStatus('uploading');
-    uploadVehicleVideo(vehicleId, recording.videoPath, recording.sensorLog ?? null, recording.durationSeconds)
-      .then(() => { setVideoUploadStatus('success'); })
-      .catch((e: unknown) => {
-        setVideoUploadStatus('error');
-        setVideoUploadError((e as Error)?.message ?? 'Upload failed');
-      })
-      .finally(() => {
-        setIsUploading(false);
-        router.replace({ pathname: '/(app)/vehicle-detail', params: { id: vehicleId } });
-      });
+    router.replace({ pathname: '/(app)/video-upload', params: { vehicleId } });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, latestVideoPath, vehicleId]);
 
@@ -344,11 +319,6 @@ export function RecordScreen() {
         />
       )}
 
-      {/* Countdown ring — countdown state only */}
-      {status === 'countdown' && (
-        <CountdownRingOverlay onComplete={() => { startRecording(); }} />
-      )}
-
       {/* Touch-to-focus ring — Skia canvas only */}
       <RecordingOverlay focusRing={focusRing} />
 
@@ -363,6 +333,10 @@ export function RecordScreen() {
       {/* Controls wrapper — rotates with device so back/settings are always at physical top,
           CTA always at physical bottom, regardless of landscape/portrait */}
       <View style={controlsWrapperStyle}>
+        {/* Countdown ring — inside wrapper so it rotates with the controls */}
+        {status === 'countdown' && (
+          <CountdownRingOverlay onComplete={() => { startRecording(); }} />
+        )}
         {/* Camera settings panel — rotates with controls */}
         <CameraSettingsPanel
           visible={settingsVisible}
@@ -464,13 +438,6 @@ export function RecordScreen() {
       {/* Orientation gate overlay — renders over everything */}
       <OrientationGateOverlay visible={status === 'orientation-gate'} />
 
-      {/* Upload overlay — shown after recording while video uploads */}
-      {isUploading && (
-        <View style={styles.uploadOverlay}>
-          <ActivityIndicator size="large" color="#FFFFFF" />
-          <Text style={styles.uploadOverlayText}>Subiendo video 360°…</Text>
-        </View>
-      )}
     </View>
   );
 }
@@ -627,17 +594,4 @@ const styles = StyleSheet.create({
     zIndex: 15, // above camera, below UI controls (zIndex 20+)
   },
 
-  uploadOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.80)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 16,
-    zIndex: 100,
-  },
-  uploadOverlayText: {
-    color: '#FFFFFF',
-    fontFamily: FontFamily.sansSemiBold,
-    fontSize: 16,
-  },
 });

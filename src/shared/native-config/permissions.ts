@@ -10,15 +10,14 @@ export interface PermissionStatus {
 }
 
 export async function requestRequiredPermissions(): Promise<PermissionStatus> {
-  const [cameraPermission, mediaPermission, locationPermission] = await Promise.all([
-    Camera.requestCameraPermission(),
-    MediaLibrary.requestPermissionsAsync(),
-    Location.requestForegroundPermissionsAsync(),
-  ]);
+  // Android can only show one system dialog at a time — request sequentially.
+  const cameraResult = await Camera.requestCameraPermission();
+  const mediaResult = await MediaLibrary.requestPermissionsAsync();
+  const locationResult = await Location.requestForegroundPermissionsAsync();
 
-  const camera = cameraPermission === 'granted';
-  const mediaLibrary = mediaPermission.granted;
-  const location = locationPermission.granted;
+  const camera = cameraResult === 'granted';
+  const mediaLibrary = mediaResult.granted;
+  const location = locationResult.granted;
 
   return {
     camera,
