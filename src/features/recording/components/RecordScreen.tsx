@@ -31,6 +31,7 @@ import { useOrientationGate } from '../hooks/useOrientationGate';
 import { useRollAngle } from '../hooks/useRollAngle';
 import { useAlignmentLock } from '../hooks/useAlignmentLock';
 import { useWalkaroundTracker } from '../hooks/useWalkaroundTracker';
+import { AUTO_STOP_DEG, turnProgressPct } from '../utils/walkaroundTurn';
 import { RecordingOverlay } from './RecordingOverlay';
 import { CameraSettingsPanel } from './CameraSettingsPanel';
 import { OrientationGateOverlay } from './OrientationGateOverlay';
@@ -88,6 +89,7 @@ function getTopBarText(statusVal: RecordingStatus, progress: number, alertActive
   if (statusVal === 'countdown') return 'Distancia ideal | Manten el telefono firme';
   if (statusVal === 'recording') {
     if (alertActive) return 'Mas despacio! Estas caminando muy rapido';
+    if (progress >= 100) return 'Vuelta completa! Sigue hasta pasar el punto de inicio';
     return `Progreso: ${progress}%`;
   }
   return '';
@@ -137,7 +139,7 @@ export function RecordScreen() {
   const [timerText, setTimerText] = useState('00:00');
 
   useAnimatedReaction(
-    () => Math.round((maxAngleReachedSV.value / 360) * 100),
+    () => turnProgressPct(maxAngleReachedSV.value),
     (pct) => { runOnJS(setProgressPct)(pct); },
   );
 
@@ -157,11 +159,11 @@ export function RecordScreen() {
     },
   );
 
-  // Auto-stop at 360 degrees
+  // Auto-stop a little past a full turn, so the tour closes without a gap
   useAnimatedReaction(
     () => maxAngleReachedSV.value,
     (angle, prev) => {
-      if (angle >= 360 && (prev == null || prev < 360)) {
+      if (angle >= AUTO_STOP_DEG && (prev == null || prev < AUTO_STOP_DEG)) {
         runOnJS(stopRecording)();
       }
     },
