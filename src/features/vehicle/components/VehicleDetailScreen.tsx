@@ -23,10 +23,12 @@ import { useVehicleVideo } from '../hooks/useVehicleVideo';
 import { SpinViewer } from './SpinViewer';
 import { SpinViewerFullscreen } from './SpinViewerFullscreen';
 import { useVehicle360Frames } from '../hooks/useVehicle360Frames';
-import { apiFetch } from '@shared/api/client';
+import {
+  submitVideo, resetVideo, deleteVideo, canRetryProcessing, videoActionErrorMessage,
+} from '../services/vehicleVideoService';
 import { useRecordingStore } from '@store/recordingStore';
 import { useVehicleVideoStore } from '@store/vehicleVideoStore';
-import { uploadVehicleVideo } from '@features/recording/services/vehicleVideoUploadService';
+import { uploadVehicleVideo, uploadErrorMessage } from '@features/recording/services/vehicleVideoUploadService';
 
 const TOTAL_SHOTS = 18;
 
@@ -154,6 +156,9 @@ export function VehicleDetailScreen() {
   const videoUploadStatus = useVehicleVideoStore((s) => s.uploadStatus);
   const setVideoUploadStatus = useVehicleVideoStore((s) => s.setUploadStatus);
   const setVideoUploadError = useVehicleVideoStore((s) => s.setUploadError);
+  const videoUploadError = useVehicleVideoStore((s) => s.uploadError);
+  const videoUploadProgress = useVehicleVideoStore((s) => s.uploadProgress);
+  const setVideoUploadProgress = useVehicleVideoStore((s) => s.setUploadProgress);
   const resetVideoUpload = useVehicleVideoStore((s) => s.reset);
 
   useEffect(() => {
@@ -326,14 +331,20 @@ export function VehicleDetailScreen() {
     handleCapture360Video();
   }
 
+  // Reload even on failure: the video may have changed or finished meanwhile
+  async function runVideoAction(action: () => Promise<void>, failureMessage: string) {
+    try {
+      await action();
+    } catch (e: unknown) {
+      console.error('Video action failed:', e);
+      Alert.alert('Error', videoActionErrorMessage(e, failureMessage));
+    }
+    refetchVideo();
+  }
+
   async function handleSubmitVideo() {
     if (!id) return;
-    try {
-      await apiFetch(`/api/v1/my/vehicles/${id}/video/submit`, { method: 'POST' });
-      refetchVideo();
-    } catch (e: unknown) {
-      console.error('Submit video failed:', e);
-    }
+    await runVideoAction(() => submitVideo(id), 'No se pudo enviar el video. Intenta de nuevo.');
   }
 
   function handleDeleteVideo() {
@@ -351,7 +362,7 @@ export function VehicleDetailScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await apiFetch(`/api/v1/my/vehicles/${id}/video`, { method: 'DELETE' });
+              await deleteVideo(id);
               refetchVideo();
               if (latestRecordingForVehicle) {
                 deleteLocalRecording(latestRecordingForVehicle.id);
@@ -359,7 +370,8 @@ export function VehicleDetailScreen() {
               resetVideoUpload();
             } catch (e: unknown) {
               console.error('Delete video failed:', e);
-              Alert.alert('Error', 'No se pudo eliminar el video. Intenta de nuevo.');
+              Alert.alert('Error', videoActionErrorMessage(e, 'No se pudo eliminar el video. Intenta de nuevo.'));
+              refetchVideo();
             }
           },
         },
@@ -369,27 +381,21 @@ export function VehicleDetailScreen() {
 
   async function handleCancelProcessing() {
     if (!id) return;
-    try {
-      await apiFetch(`/api/v1/my/vehicles/${id}/video/reset`, { method: 'POST' });
-      refetchVideo();
-    } catch (e: unknown) {
-      console.error('Cancel processing failed:', e);
-    }
+    await runVideoAction(() => resetVideo(id), 'No se pudo cancelar el procesamiento. Intenta de nuevo.');
   }
 
   async function handleRetryProcessing() {
     if (!id) return;
-    try {
-      await apiFetch(`/api/v1/my/vehicles/${id}/video/reset`, { method: 'POST' });
-      await apiFetch(`/api/v1/my/vehicles/${id}/video/submit`, { method: 'POST' });
-      refetchVideo();
-    } catch (e: unknown) {
-      console.error('Retry processing failed:', e);
-    }
+    await runVideoAction(async () => {
+      await resetVideo(id);
+      await submitVideo(id);
+    }, 'No se pudo reintentar. Intenta de nuevo.');
   }
 
   async function handleUploadVideo() {
     if (!id || !latestRecordingForVehicle) return;
+    setVideoUploadProgress(0);
+    setVideoUploadError(null);
     setVideoUploadStatus('uploading');
     try {
       await uploadVehicleVideo(
@@ -397,12 +403,14 @@ export function VehicleDetailScreen() {
         latestRecordingForVehicle.videoPath,
         latestRecordingForVehicle.sensorLog ?? null,
         latestRecordingForVehicle.durationSeconds,
+        setVideoUploadProgress,
       );
       setVideoUploadStatus('success');
       refetchVideo();
-    } catch (e: any) {
+    } catch (e: unknown) {
+      console.error('Upload video failed:', e);
       setVideoUploadStatus('error');
-      setVideoUploadError(e?.message ?? 'Upload failed');
+      setVideoUploadError(uploadErrorMessage(e));
     }
   }
 
@@ -653,12 +661,14 @@ export function VehicleDetailScreen() {
                 </Text>
                 {videoUploadStatus === 'uploading' ? (
                   <View style={styles.videoCaptureBtn}>
-                    <Text style={styles.videoCaptureBtnText}>Subiendo...</Text>
+                    <Text style={styles.videoCaptureBtnText}>
+                      Subiendo... {Math.round(videoUploadProgress * 100)}%
+                    </Text>
                   </View>
                 ) : videoUploadStatus === 'error' ? (
                   <>
                     <Text style={{ color: '#EF4444', marginBottom: 8, textAlign: 'center' }}>
-                      Error al subir. Intenta de nuevo.
+                      {videoUploadError ?? 'Error al subir. Intenta de nuevo.'}
                     </Text>
                     <TouchableOpacity
                       style={styles.videoCaptureBtn}
@@ -726,13 +736,15 @@ export function VehicleDetailScreen() {
                   </View>
                   <VideoSection cdnUrl={vehicleVideo.cdn_url} />
                   <View style={[styles.videoActions, { marginTop: Spacing.sm }]}>
-                    <TouchableOpacity
-                      style={styles.videoSubmitBtn}
-                      onPress={handleRetryProcessing}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={styles.videoSubmitBtnText}>Reintentar</Text>
-                    </TouchableOpacity>
+                    {canRetryProcessing(vehicleVideo.updated_at) && (
+                      <TouchableOpacity
+                        style={styles.videoSubmitBtn}
+                        onPress={handleRetryProcessing}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.videoSubmitBtnText}>Reintentar</Text>
+                      </TouchableOpacity>
+                    )}
                     <TouchableOpacity
                       style={styles.videoDeleteBtn}
                       onPress={handleCancelProcessing}
