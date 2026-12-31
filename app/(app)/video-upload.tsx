@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRecordingStore } from '@store/recordingStore';
 import { useVehicleVideoStore } from '@store/vehicleVideoStore';
-import { uploadVehicleVideo } from '@features/recording/services/vehicleVideoUploadService';
+import { uploadVehicleVideo, uploadErrorMessage } from '@features/recording/services/vehicleVideoUploadService';
 import { Colors, FontFamily, Spacing } from '@shared/ui/tokens';
 
 export default function VideoUploadScreen() {
@@ -15,6 +15,8 @@ export default function VideoUploadScreen() {
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
   const setUploadStatus = useVehicleVideoStore((s) => s.setUploadStatus);
   const setUploadError = useVehicleVideoStore((s) => s.setUploadError);
+  const uploadProgress = useVehicleVideoStore((s) => s.uploadProgress);
+  const setUploadProgress = useVehicleVideoStore((s) => s.setUploadProgress);
 
   useEffect(() => {
     if (ranRef.current || !vehicleId) return;
@@ -29,12 +31,20 @@ export default function VideoUploadScreen() {
       return;
     }
 
+    setUploadProgress(0);
     setUploadStatus('uploading');
-    uploadVehicleVideo(vehicleId, recording.videoPath, recording.sensorLog ?? null, recording.durationSeconds)
+    uploadVehicleVideo(
+      vehicleId,
+      recording.videoPath,
+      recording.sensorLog ?? null,
+      recording.durationSeconds,
+      setUploadProgress,
+    )
       .then(() => { setUploadStatus('success'); })
       .catch((e: unknown) => {
         setUploadStatus('error');
-        setUploadError((e as Error)?.message ?? 'Upload failed');
+        console.error('Upload video failed:', e);
+        setUploadError(uploadErrorMessage(e));
       })
       .finally(() => {
         router.replace({ pathname: '/(app)/vehicle-detail', params: { id: vehicleId } });
@@ -47,6 +57,7 @@ export default function VideoUploadScreen() {
       <View style={styles.container}>
         <ActivityIndicator size="large" color={Colors.accent} />
         <Text style={styles.title}>Subiendo video 360°</Text>
+        <Text style={styles.sub}>{Math.round(uploadProgress * 100)}%</Text>
         <Text style={styles.sub}>No cerrar la aplicación</Text>
       </View>
     </SafeAreaView>
