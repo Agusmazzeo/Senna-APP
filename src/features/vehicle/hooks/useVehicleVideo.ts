@@ -59,6 +59,14 @@ export function useVehicleVideo(vehicleId: string | null) {
     fetchVideo();
   }, [fetchVideo]);
 
+  // For an accepted submit, so the screen does not depend on the next request succeeding
+  const markProcessing = useCallback(() => {
+    // A request still pending predates the submit
+    latest.current++;
+    pendingSince.current = null;
+    setVideo((v) => v && { ...v, status: 'processing', updated_at: new Date().toISOString() });
+  }, []);
+
   useEffect(() => {
     if (video?.status !== 'processing') return;
     const timer = setInterval(() => {
@@ -70,5 +78,5 @@ export function useVehicleVideo(vehicleId: string | null) {
     return () => clearInterval(timer);
   }, [video?.status, fetchVideo]);
 
-  return { video, loading, error, refetch: fetchVideo };
+  return { video, loading, error, refetch: fetchVideo, markProcessing };
 }

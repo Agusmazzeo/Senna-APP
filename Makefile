@@ -46,6 +46,7 @@ run-dev:
 	$(ADB) -s $(DEVICE) reverse tcp:8081 tcp:8081
 	$(ADB) -s $(DEVICE) reverse tcp:3000 tcp:3000
 	$(ADB) -s $(DEVICE) reverse tcp:3001 tcp:3001
+	$(ADB) -s $(DEVICE) reverse tcp:8000 tcp:8000
 	$(ADB) -s $(DEVICE) reverse tcp:8080 tcp:8080
 	$(ADB) -s $(DEVICE) reverse tcp:9000 tcp:9000
 	$(ADB) -s $(DEVICE) shell am force-stop $(PACKAGE)

@@ -21,6 +21,7 @@ import { useVideoPlayer, VideoView, type StatusChangeEventPayload } from 'expo-v
 import { useEventListener } from 'expo';
 import { useVehicleVideo } from '../hooks/useVehicleVideo';
 import { SpinViewer } from './SpinViewer';
+import { VideoProcessingPanel, type ProcessingAction } from './VideoProcessingPanel';
 import { SpinViewerFullscreen } from './SpinViewerFullscreen';
 import { useVehicle360Frames } from '../hooks/useVehicle360Frames';
 import {
@@ -145,9 +146,18 @@ export function VehicleDetailScreen() {
     },
   ).current;
   const { images: vehicleImages, refetch: refetchImages } = useVehicleImages(id ?? null);
-  const { video: vehicleVideo, loading: videoLoading, refetch: refetchVideo } = useVehicleVideo(id ?? null);
+  const { video: vehicleVideo, loading: videoLoading, refetch: refetchVideo, markProcessing } = useVehicleVideo(id ?? null);
   const spinFrames = useVehicle360Frames(id ?? null, vehicleVideo?.status === 'processed');
   const [spinFullscreen, setSpinFullscreen] = useState(false);
+  const [processingAction, setProcessingAction] = useState<ProcessingAction | null>(null);
+  // Read by the stop confirmation, which can outlive the processing state
+  const videoStatusRef = useRef(vehicleVideo?.status);
+  videoStatusRef.current = vehicleVideo?.status;
+  // Blocks a second tap that lands before the processing panel replaces the button
+  const submittingRef = useRef(false);
+  // Shown from the tap on, without waiting for the server
+  const showProcessing =
+    vehicleVideo?.status === 'processing' || processingAction === 'submit' || processingAction === 'retry';
 
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
   const deleteLocalRecording = useRecordingStore((s) => s.deleteRecording);
@@ -332,19 +342,30 @@ export function VehicleDetailScreen() {
   }
 
   // Reload even on failure: the video may have changed or finished meanwhile
-  async function runVideoAction(action: () => Promise<void>, failureMessage: string) {
+  async function runVideoAction(
+    action: () => Promise<void>,
+    failureMessage: string,
+    reload?: { silent: boolean },
+  ) {
     try {
       await action();
     } catch (e: unknown) {
       console.error('Video action failed:', e);
       Alert.alert('Error', videoActionErrorMessage(e, failureMessage));
     }
-    refetchVideo();
+    await refetchVideo(reload);
   }
 
   async function handleSubmitVideo() {
-    if (!id) return;
-    await runVideoAction(() => submitVideo(id), 'No se pudo enviar el video. Intenta de nuevo.');
+    if (!id || submittingRef.current) return;
+    submittingRef.current = true;
+    setProcessingAction('submit');
+    await runVideoAction(async () => {
+      await submitVideo(id);
+      markProcessing();
+    }, 'No se pudo enviar el video. Intenta de nuevo.', { silent: true });
+    setProcessingAction(null);
+    submittingRef.current = false;
   }
 
   function handleDeleteVideo() {
@@ -379,17 +400,36 @@ export function VehicleDetailScreen() {
     );
   }
 
-  async function handleCancelProcessing() {
+  function handleStopProcessing() {
     if (!id) return;
-    await runVideoAction(() => resetVideo(id), 'No se pudo cancelar el procesamiento. Intenta de nuevo.');
+    Alert.alert(
+      '¿Detener el procesamiento?',
+      'Tu video se conserva y puedes enviarlo de nuevo.',
+      [
+        { text: 'Seguir esperando', style: 'cancel' },
+        {
+          text: 'Detener',
+          style: 'destructive',
+          onPress: async () => {
+            // Resetting a finished video would throw away its 360 view
+            if (videoStatusRef.current !== 'processing') return;
+            setProcessingAction('stop');
+            await runVideoAction(() => resetVideo(id), 'No se pudo detener el procesamiento. Intenta de nuevo.');
+            setProcessingAction(null);
+          },
+        },
+      ],
+    );
   }
 
   async function handleRetryProcessing() {
     if (!id) return;
+    setProcessingAction('retry');
     await runVideoAction(async () => {
       await resetVideo(id);
       await submitVideo(id);
     }, 'No se pudo reintentar. Intenta de nuevo.');
+    setProcessingAction(null);
   }
 
   async function handleUploadVideo() {
@@ -632,13 +672,14 @@ export function VehicleDetailScreen() {
           <View style={styles.cardHeader}>
             <View style={styles.cardAccentBar} />
             <Text style={styles.cardTitle}>Video 360</Text>
-            {!videoLoading && vehicleVideo?.status === 'processed' && (
+            {!videoLoading && (vehicleVideo?.status === 'processed' || showProcessing) && (
               <TouchableOpacity
                 style={styles.headerIconBtn}
                 onPress={handleDeleteVideo}
+                disabled={processingAction != null}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="Eliminar vista 360"
+                accessibilityLabel={vehicleVideo?.status === 'processed' ? 'Eliminar vista 360' : 'Eliminar video'}
                 hitSlop={8}
               >
                 <TrashIcon color="#EF4444" />
@@ -705,9 +746,9 @@ export function VehicleDetailScreen() {
               </TouchableOpacity>
             )
           ) : (
-            // The 360 view brings its own thin margin, so it can span the card
-            <View style={vehicleVideo.status === 'processed' ? undefined : styles.videoSection}>
-              {vehicleVideo.status === 'uploaded' && (
+            // The 360 view and the processing panel bring their own margins, so they span the card
+            <View style={vehicleVideo.status === 'processed' || showProcessing ? undefined : styles.videoSection}>
+              {vehicleVideo.status === 'uploaded' && !showProcessing && (
                 <>
                   <VideoSection cdnUrl={vehicleVideo.cdn_url} />
                   <View style={styles.videoActions}>
@@ -728,39 +769,14 @@ export function VehicleDetailScreen() {
                   </View>
                 </>
               )}
-              {vehicleVideo.status === 'processing' && (
-                <View style={styles.videoSection}>
-                  <View style={[styles.pill, { backgroundColor: 'rgba(245,158,11,0.15)', borderColor: 'rgba(245,158,11,0.30)', alignSelf: 'flex-start', marginBottom: Spacing.sm }]}>
-                    <View style={[styles.pillDot, { backgroundColor: Colors.warning }]} />
-                    <Text style={[styles.pillText, { color: Colors.warning }]}>Procesando...</Text>
-                  </View>
-                  <VideoSection cdnUrl={vehicleVideo.cdn_url} />
-                  <View style={[styles.videoActions, { marginTop: Spacing.sm }]}>
-                    {canRetryProcessing(vehicleVideo.updated_at) && (
-                      <TouchableOpacity
-                        style={styles.videoSubmitBtn}
-                        onPress={handleRetryProcessing}
-                        activeOpacity={0.75}
-                      >
-                        <Text style={styles.videoSubmitBtnText}>Reintentar</Text>
-                      </TouchableOpacity>
-                    )}
-                    <TouchableOpacity
-                      style={styles.videoDeleteBtn}
-                      onPress={handleCancelProcessing}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={styles.videoDeleteBtnText}>Cancelar</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <TouchableOpacity
-                    onPress={handleDeleteVideo}
-                    activeOpacity={0.7}
-                    style={{ marginTop: Spacing.xs }}
-                  >
-                    <Text style={[styles.btnLink, { color: '#EF4444' }]}>Eliminar video</Text>
-                  </TouchableOpacity>
-                </View>
+              {showProcessing && (
+                <VideoProcessingPanel
+                  // While submitting, updated_at is still the upload's
+                  stuck={processingAction !== 'submit' && canRetryProcessing(vehicleVideo.updated_at)}
+                  busy={processingAction}
+                  onStop={handleStopProcessing}
+                  onRetry={handleRetryProcessing}
+                />
               )}
               {vehicleVideo.status === 'processed' && (
                 spinFrames.length > 0 ? (
