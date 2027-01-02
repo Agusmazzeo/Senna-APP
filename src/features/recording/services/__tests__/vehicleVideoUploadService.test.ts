@@ -142,6 +142,16 @@ it('aborts an API request on cancel and on timeout', async () => {
   expect(signals[1]!.aborted).toBe(true);
 });
 
+it('does not confirm an upload cancelled while the sensor log is read', async () => {
+  const cancel = new AbortController();
+  mockFile.text.mockImplementation(async () => {
+    cancel.abort();
+    return '[]';
+  });
+  await expect(completeVideo('v-1', 'vid-1', 'recordings/a.json', 39, cancel.signal)).rejects.toThrow();
+  expect(apiFetch).not.toHaveBeenCalled();
+});
+
 it.each([
   [401, 'Tu sesión venció'],
   [403, 'No tienes permiso'],

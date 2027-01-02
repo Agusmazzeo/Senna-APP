@@ -77,6 +77,8 @@ export async function completeVideo(
 }
 
 async function post<T>(path: string, signal: AbortSignal, body: object): Promise<T> {
+  // The listener below does not fire for a cancel that already happened
+  if (signal.aborted) throw new Error('Upload cancelled');
   const request = new AbortController();
   const abort = () => request.abort();
   signal.addEventListener('abort', abort);
