@@ -55,7 +55,7 @@ export interface RecordingMetadata {
 export interface SavedRecording {
   id: string;
   videoPath: string;
-  sidecarPath?: string;
+  sensorLogPath?: string | null;
   thumbnailPath: string | null;
   createdAt: string;
   durationSeconds: number;
