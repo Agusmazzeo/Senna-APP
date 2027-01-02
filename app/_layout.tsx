@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StyleSheet } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { useSennaFonts } from '@shared/ui/useSennaFonts';
+import { cleanUpRecordingsOnce } from '@features/recording/services/recordingsCleanup';
 import { startVideoUploadRunner } from '@features/recording/services/videoUploadRunner';
 import { Colors } from '@shared/ui/tokens';
 
@@ -19,7 +20,10 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError]);
 
-  useEffect(() => startVideoUploadRunner(), []);
+  useEffect(() => {
+    cleanUpRecordingsOnce();
+    startVideoUploadRunner();
+  }, []);
 
   // Throw so Expo error boundary catches it — avoids silent blank screen
   if (fontError != null) throw fontError;
