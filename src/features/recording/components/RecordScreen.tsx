@@ -38,7 +38,7 @@ import { CalibrationOverlay } from './CalibrationOverlay';
 import { CountdownRingOverlay } from './CountdownRingOverlay';
 import { TopDownRadarHUD } from './TopDownRadarHUD';
 import { useRecordingStore } from '@store/index';
-import { enqueueVideoUpload } from '../services/videoUploadRunner';
+import { enqueueNewRecording } from '../services/videoUploadRunner';
 import { CameraHUD, FontFamily } from '@shared/ui/tokens';
 import type { RecordingStatus } from '@features/recording';
 
@@ -202,7 +202,7 @@ export function RecordScreen() {
     };
   }, [status, elapsedSeconds]);
 
-  // Queue the upload and leave: it continues in background
+  // Queue the upload, which replaces any older recording, and leave: it continues in background
   useEffect(() => {
     if (status !== 'complete' || latestVideoPath == null) return;
     setStatus('idle');
@@ -210,7 +210,7 @@ export function RecordScreen() {
     // The recording says which vehicle it is of; a late one may belong to an earlier screen
     const recording = useRecordingStore.getState().savedRecordings
       .find((r) => r.videoPath === latestVideoPath);
-    if (recording?.vehicleId) enqueueVideoUpload(recording.vehicleId, recording);
+    if (recording?.vehicleId) enqueueNewRecording(recording.vehicleId, recording);
 
     if (vehicleId == null) {
       router.replace('/(app)/menu');

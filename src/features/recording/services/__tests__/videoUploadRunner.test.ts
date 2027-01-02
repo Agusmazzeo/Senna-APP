@@ -338,3 +338,35 @@ it('does not use up the automatic retries when the app is opened', async () => {
   const waits = t.keepAlive.backgroundWait!.mock.calls.flat();
   expect(waits).toEqual([...Array(11).fill(5_000), 15_000]);
 });
+
+describe('a new recording of a vehicle', () => {
+  const older = { ...recording('a'), id: 'rec-old', videoPath: 'recordings/old.mp4', sensorLogPath: 'recordings/old.json' };
+  const loose = { ...recording('a'), id: 'rec-loose', videoPath: 'loose.mp4', vehicleId: null };
+
+  it('replaces the older ones and their upload, even one in progress', async () => {
+    const t = load();
+    const stuck = deferred<string>();
+    t.service.transferVideo.mockReturnValueOnce(stuck.promise).mockReturnValueOnce(new Promise(() => {}));
+    t.useRecordingStore.setState({ savedRecordings: [older, recording('b'), loose] });
+    t.runner.enqueueVideoUpload('a', older);
+    await settle();
+    const signal = t.service.transferVideo.mock.calls[0]![2] as AbortSignal;
+
+    t.useRecordingStore.getState().addSavedRecording(recording('a'));
+    t.runner.enqueueNewRecording('a', recording('a'));
+
+    expect(signal.aborted).toBe(true);
+    expect(t.entries().map((e) => e.videoPath)).toEqual(['recordings/a.mp4']);
+    expect(t.useRecordingStore.getState().savedRecordings).toEqual([recording('a'), recording('b'), loose]);
+    expect(t.files.deleteRecordingFile.mock.calls.flat()).toEqual([older.videoPath, older.sensorLogPath]);
+  });
+
+  it('never deletes a newer one', () => {
+    const t = load();
+    t.useAuthStore.setState({ token: null });
+    t.useRecordingStore.setState({ savedRecordings: [recording('a'), older] });
+    t.runner.enqueueNewRecording('a', older);
+    expect(t.useRecordingStore.getState().savedRecordings).toEqual([recording('a'), older]);
+    expect(t.files.deleteRecordingFile).not.toHaveBeenCalled();
+  });
+});

@@ -328,11 +328,6 @@ export function VehicleDetailScreen() {
     });
   }
 
-  function handleDiscardAndReRecord() {
-    if (id) discardLocalVideo(id);
-    handleCapture360Video();
-  }
-
   function handleDeleteLocalVideo() {
     if (!id) return;
     Alert.alert('¿Eliminar la grabación?', 'Esta acción no se puede deshacer.', [
@@ -703,7 +698,7 @@ export function VehicleDetailScreen() {
                   <Text style={styles.videoCaptureBtnText}>Subir Video 360</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  onPress={handleDiscardAndReRecord}
+                  onPress={handleCapture360Video}
                   activeOpacity={0.7}
                   style={{ marginTop: Spacing.xs }}
                 >

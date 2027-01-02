@@ -67,6 +67,18 @@ export function enqueueVideoUpload(vehicleId: string, recording: SavedRecording)
   }
 }
 
+/**
+ * Queues a recording that just finished and deletes the older ones of its vehicle, which it
+ * replaces along with their upload. Only for new recordings, not for uploading a saved one.
+ */
+export function enqueueNewRecording(vehicleId: string, recording: SavedRecording): void {
+  enqueueVideoUpload(vehicleId, recording);
+  // The list is newest first, so a late call cannot delete a newer recording
+  const saved = useRecordingStore.getState().savedRecordings;
+  const older = saved.slice(saved.findIndex((r) => r.id === recording.id) + 1);
+  deleteRecordings((r) => r.vehicleId === vehicleId && older.includes(r));
+}
+
 export function retryVideoUpload(vehicleId: string): void {
   const entry = queue().entries.find((e) => e.vehicleId === vehicleId);
   if (entry?.state !== 'failed') return;
@@ -89,7 +101,7 @@ export function cancelVideoUpload(vehicleId: string): void {
 
 /**
  * Cancels any upload and deletes every local recording of the vehicle. Only for when the user
- * deletes or replaces the recording itself, never for deleting the video on the server.
+ * deletes the recording or the vehicle, never for deleting the video on the server.
  */
 export function discardLocalVideo(vehicleId: string): void {
   cancelVideoUpload(vehicleId);

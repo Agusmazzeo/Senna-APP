@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { useAuthStore } from '@store/authStore';
 import { useRecordingStore } from '@store/recordingStore';
 import { useVehicleStore } from '@store/vehicleStore';
@@ -161,12 +162,33 @@ describe('deleting the recording itself', () => {
     view.unmount();
   });
 
-  it('happens when recording again', async () => {
+});
+
+describe('recording again', () => {
+  beforeEach(() => mockFetchVideo.mockResolvedValue(null));
+
+  it('only opens the camera', async () => {
     const view = render(<VehicleDetailScreen />);
     await act(async () => {});
     fireEvent.press(view.getByText('Grabar de nuevo'));
-    expect(recordings()).toEqual([]);
-    expect(mockDeleteFile).toHaveBeenCalledWith(recording.videoPath);
+
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/(app)/record', params: { vehicleId: 'car' } });
+    expect(recordings()).toEqual([recording]);
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('is not what "Subir Video 360" does, so that keeps older recordings', async () => {
+    const newer = { ...recording, id: 'rec-2', videoPath: 'recordings/rec-2.mp4', sensorLogPath: null };
+    useRecordingStore.setState({ savedRecordings: [newer, recording] });
+    mockTransfer.mockReturnValue(new Promise(() => {}));
+    const view = render(<VehicleDetailScreen />);
+    await act(async () => {});
+    await act(async () => { fireEvent.press(view.getByText('Subir Video 360')); });
+
+    expect(entries().map((e) => e.videoPath)).toEqual([newer.videoPath]);
+    expect(recordings()).toEqual([newer, recording]);
+    expect(mockDeleteFile).not.toHaveBeenCalled();
     view.unmount();
   });
 });
