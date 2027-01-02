@@ -20,7 +20,7 @@ JS_ERRORS := ReactNativeJS|Worklets|TypeError|ReferenceError|Cannot read|OutOfMe
 JS_IGNORE := CamX\|ChiX\|Unihal\|CameraService\|CameraDevice\|IQMod\|SemWifi\|CameraManager
 
 .DEFAULT_GOAL := help
-.PHONY: help run-dev build-install build-standalone build-release
+.PHONY: help run-dev build-install build-standalone build-release test typecheck check
 
 # ─────────────────────────────────────────────────────────────────────────────
 help:
@@ -31,6 +31,9 @@ help:
 	@echo "    make build-install    Native debug build + install (then make run-dev for Metro)"
 	@echo "    make build-standalone Bundle JS + install release APK (works without Metro)"
 	@echo "    make build-release    Same as build-standalone"
+	@echo "    make test             Run the Jest tests"
+	@echo "    make typecheck        Type-check with tsc"
+	@echo "    make check            typecheck + test"
 	@echo ""
 	@echo "  Switch APIs at runtime: Ajustes → Entorno."
 	@echo "  Fast Refresh fires on file save. Ctrl-C stops Metro and logcat."
@@ -82,3 +85,14 @@ build-standalone:
 # APK: android/app/build/outputs/apk/release/app-release.apk
 
 build-release: build-standalone
+
+# ─── test / typecheck / check ─────────────────────────────────────────────────
+# No device needed.
+
+test:
+	$(NODE) $(NPX) jest
+
+typecheck:
+	$(NODE) $(NPX) tsc --noEmit
+
+check: typecheck test
