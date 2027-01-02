@@ -60,5 +60,4 @@ export interface SavedRecording {
   createdAt: string;
   durationSeconds: number;
   vehicleId: string | null;
-  sensorLog?: SensorSample[];
 }

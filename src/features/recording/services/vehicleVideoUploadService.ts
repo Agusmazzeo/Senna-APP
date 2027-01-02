@@ -1,7 +1,5 @@
-import { File, UploadTask, UploadType } from 'expo-file-system';
+import { UploadTask, UploadType } from 'expo-file-system';
 import { apiFetch, ApiError } from '@shared/api/client';
-import { toFileUri } from '@shared/utils/fileUri';
-import type { SensorSample } from '@features/recording';
 import type { VehicleVideoData } from '@features/vehicle/hooks/useVehicleVideo';
 import { backgroundWait } from '../../../../modules/upload-keep-alive';
 import { recordingFile } from './recordingFiles';
@@ -92,56 +90,6 @@ async function post<T>(path: string, signal: AbortSignal, body: object): Promise
   } finally {
     signal.removeEventListener('abort', abort);
   }
-}
-
-/**
- * Uploads a recording straight to storage: asks the API for a signed URL, PUTs the file
- * there (streamed from disk, never loaded into memory) and tells the API it is complete.
- */
-export async function uploadVehicleVideo(
-  vehicleId: string,
-  videoPath: string,
-  sensorLog: SensorSample[] | null,
-  durationSeconds: number,
-  onProgress?: (fraction: number) => void,
-): Promise<{ id: string; cdn_url: string; status: string }> {
-  const base = `/api/v1/vehicles/${vehicleId}/video`;
-  const file = new File(toFileUri(videoPath));
-  if (!file.size) {
-    throw new MissingVideoFileError();
-  }
-
-  const target = await apiFetch<UploadTarget>(`${base}/upload-url`, {
-    method: 'POST',
-    body: JSON.stringify({ content_type: CONTENT_TYPE, size_bytes: file.size }),
-  });
-
-  // Only the signed headers: the storage URL must not receive the user's token
-  const task = new UploadTask(file, target.upload_url, {
-    uploadType: UploadType.BINARY_CONTENT,
-    headers: target.headers,
-    httpMethod: 'PUT',
-    onProgress: ({ bytesSent, totalBytes }) => {
-      if (totalBytes > 0) onProgress?.(Math.min(1, bytesSent / totalBytes));
-    },
-  });
-  const result = await task.uploadAsync();
-  if (result.status < 200 || result.status >= 300) {
-    throw new ApiError(result.status, result.body);
-  }
-
-  const gyroscope =
-    sensorLog && sensorLog.length > 0 ? JSON.stringify(sensorLog) : undefined;
-
-  return apiFetch(`${base}/complete`, {
-    method: 'POST',
-    body: JSON.stringify({
-      video_id: target.video_id,
-      content_type: CONTENT_TYPE,
-      gyroscope_data: gyroscope,
-      duration_seconds: durationSeconds,
-    }),
-  });
 }
 
 export class MissingVideoFileError extends Error {

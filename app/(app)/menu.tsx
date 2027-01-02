@@ -22,6 +22,8 @@ import {
 import { TrashIcon } from '@shared/ui/TrashIcon';
 import type { SavedVehicle } from '@features/vehicle/types';
 import { useVehicleImages } from '@features/vehicle/hooks/useVehicleImages';
+import { VideoUploadLabel } from '@features/vehicle/components/VideoUploadLabel';
+import { discardLocalVideo } from '@features/recording/services/videoUploadRunner';
 
 function getVehicleStatus(_vehicle: SavedVehicle): 'completed' | 'in_progress' | 'pending' {
   return 'pending';
@@ -57,6 +59,7 @@ function VehicleRow({ vehicle, onPress }: { vehicle: SavedVehicle; onPress: () =
         <Text style={rowStyles.name} numberOfLines={1}>{title}</Text>
         <Text style={rowStyles.vin}>{vin}</Text>
         <StatusPill status={status} />
+        <VideoUploadLabel vehicleId={vehicle.id} />
       </View>
       <View style={rowStyles.right}>
         <Text style={rowStyles.shots}>
@@ -181,9 +184,12 @@ export default function MenuScreen() {
           onPress: () => {
             removeVehicle(id);
             setDeletedBanner(true);
-            deleteVehicle(id).catch((e: unknown) => {
-              console.error('Delete vehicle failed:', e);
-            });
+            deleteVehicle(id)
+              // Not before: if this fails the vehicle comes back, and its recording must too
+              .then(() => discardLocalVideo(id))
+              .catch((e: unknown) => {
+                console.error('Delete vehicle failed:', e);
+              });
           },
         },
       ],

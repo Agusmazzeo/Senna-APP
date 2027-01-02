@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StyleSheet } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { useSennaFonts } from '@shared/ui/useSennaFonts';
+import { startVideoUploadRunner } from '@features/recording/services/videoUploadRunner';
 import { Colors } from '@shared/ui/tokens';
 
 // Keep the splash screen visible while fonts load
@@ -17,6 +18,8 @@ export default function RootLayout() {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded, fontError]);
+
+  useEffect(() => startVideoUploadRunner(), []);
 
   // Throw so Expo error boundary catches it — avoids silent blank screen
   if (fontError != null) throw fontError;

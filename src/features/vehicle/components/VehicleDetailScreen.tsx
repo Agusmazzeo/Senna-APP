@@ -28,8 +28,11 @@ import {
   submitVideo, resetVideo, deleteVideo, canRetryProcessing, videoActionErrorMessage,
 } from '../services/vehicleVideoService';
 import { useRecordingStore } from '@store/recordingStore';
-import { useVehicleVideoStore } from '@store/vehicleVideoStore';
-import { uploadVehicleVideo, uploadErrorMessage } from '@features/recording/services/vehicleVideoUploadService';
+import { useVideoUploadEntry } from '@store/videoUploadStore';
+import {
+  cancelVideoUpload, discardLocalVideo, enqueueVideoUpload, retryVideoUpload,
+} from '@features/recording/services/videoUploadRunner';
+import { VideoUploadPanel } from './VideoUploadPanel';
 
 const TOTAL_SHOTS = 18;
 
@@ -160,16 +163,8 @@ export function VehicleDetailScreen() {
     vehicleVideo?.status === 'processing' || processingAction === 'submit' || processingAction === 'retry';
 
   const savedRecordings = useRecordingStore((s) => s.savedRecordings);
-  const deleteLocalRecording = useRecordingStore((s) => s.deleteRecording);
   const latestRecordingForVehicle = savedRecordings.find((r) => r.vehicleId === id);
-
-  const videoUploadStatus = useVehicleVideoStore((s) => s.uploadStatus);
-  const setVideoUploadStatus = useVehicleVideoStore((s) => s.setUploadStatus);
-  const setVideoUploadError = useVehicleVideoStore((s) => s.setUploadError);
-  const videoUploadError = useVehicleVideoStore((s) => s.uploadError);
-  const videoUploadProgress = useVehicleVideoStore((s) => s.uploadProgress);
-  const setVideoUploadProgress = useVehicleVideoStore((s) => s.setUploadProgress);
-  const resetVideoUpload = useVehicleVideoStore((s) => s.reset);
+  const videoUpload = useVideoUploadEntry(id);
 
   useEffect(() => {
     if (!id) return;
@@ -334,11 +329,23 @@ export function VehicleDetailScreen() {
   }
 
   function handleDiscardAndReRecord() {
-    if (latestRecordingForVehicle) {
-      deleteLocalRecording(latestRecordingForVehicle.id);
-    }
-    resetVideoUpload();
+    if (id) discardLocalVideo(id);
     handleCapture360Video();
+  }
+
+  function handleDeleteLocalVideo() {
+    if (!id) return;
+    Alert.alert('¿Eliminar la grabación?', 'Esta acción no se puede deshacer.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: () => discardLocalVideo(id) },
+    ]);
+  }
+
+  function handleCancelUpload() {
+    if (!id) return;
+    cancelVideoUpload(id);
+    // It may have been confirmed just before
+    void refetchVideo({ silent: true });
   }
 
   // Reload even on failure: the video may have changed or finished meanwhile
@@ -384,11 +391,8 @@ export function VehicleDetailScreen() {
           onPress: async () => {
             try {
               await deleteVideo(id);
+              // A recording still on the phone was not uploaded, so it stays
               refetchVideo();
-              if (latestRecordingForVehicle) {
-                deleteLocalRecording(latestRecordingForVehicle.id);
-              }
-              resetVideoUpload();
             } catch (e: unknown) {
               console.error('Delete video failed:', e);
               Alert.alert('Error', videoActionErrorMessage(e, 'No se pudo eliminar el video. Intenta de nuevo.'));
@@ -432,26 +436,8 @@ export function VehicleDetailScreen() {
     setProcessingAction(null);
   }
 
-  async function handleUploadVideo() {
-    if (!id || !latestRecordingForVehicle) return;
-    setVideoUploadProgress(0);
-    setVideoUploadError(null);
-    setVideoUploadStatus('uploading');
-    try {
-      await uploadVehicleVideo(
-        id,
-        latestRecordingForVehicle.videoPath,
-        latestRecordingForVehicle.sensorLog ?? null,
-        latestRecordingForVehicle.durationSeconds,
-        setVideoUploadProgress,
-      );
-      setVideoUploadStatus('success');
-      refetchVideo();
-    } catch (e: unknown) {
-      console.error('Upload video failed:', e);
-      setVideoUploadStatus('error');
-      setVideoUploadError(uploadErrorMessage(e));
-    }
+  function handleUploadVideo() {
+    if (id && latestRecordingForVehicle) enqueueVideoUpload(id, latestRecordingForVehicle);
   }
 
   // ── Gallery data ───────────────────────────────────────────────────────────
@@ -687,7 +673,16 @@ export function VehicleDetailScreen() {
             )}
           </View>
 
-          {videoLoading ? (
+          {videoUpload && (
+            <VideoUploadPanel
+              entry={videoUpload}
+              onCancel={handleCancelUpload}
+              onRetry={() => retryVideoUpload(videoUpload.vehicleId)}
+              onDelete={handleDeleteLocalVideo}
+            />
+          )}
+
+          {videoUpload && !vehicleVideo ? null : videoLoading ? (
             <View style={styles.videoSection}>
               <View style={styles.videoLoadingPlaceholder}>
                 <ActivityIndicator size="large" color={Colors.accent} />
@@ -700,40 +695,26 @@ export function VehicleDetailScreen() {
                 <Text style={styles.videoUploadLabel}>
                   Video grabado listo para subir
                 </Text>
-                {videoUploadStatus === 'uploading' ? (
-                  <View style={styles.videoCaptureBtn}>
-                    <Text style={styles.videoCaptureBtnText}>
-                      Subiendo... {Math.round(videoUploadProgress * 100)}%
-                    </Text>
-                  </View>
-                ) : videoUploadStatus === 'error' ? (
-                  <>
-                    <Text style={{ color: '#EF4444', marginBottom: 8, textAlign: 'center' }}>
-                      {videoUploadError ?? 'Error al subir. Intenta de nuevo.'}
-                    </Text>
-                    <TouchableOpacity
-                      style={styles.videoCaptureBtn}
-                      onPress={handleUploadVideo}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={styles.videoCaptureBtnText}>Reintentar</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : (
-                  <TouchableOpacity
-                    style={styles.videoCaptureBtn}
-                    onPress={handleUploadVideo}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={styles.videoCaptureBtnText}>Subir Video 360</Text>
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity
+                  style={styles.videoCaptureBtn}
+                  onPress={handleUploadVideo}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.videoCaptureBtnText}>Subir Video 360</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   onPress={handleDiscardAndReRecord}
                   activeOpacity={0.7}
                   style={{ marginTop: Spacing.xs }}
                 >
                   <Text style={styles.btnLink}>Grabar de nuevo</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleDeleteLocalVideo}
+                  activeOpacity={0.7}
+                  style={{ marginTop: Spacing.xs }}
+                >
+                  <Text style={styles.btnLink}>Eliminar grabación</Text>
                 </TouchableOpacity>
               </View>
             ) : (

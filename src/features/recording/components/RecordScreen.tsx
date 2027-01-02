@@ -38,7 +38,7 @@ import { CalibrationOverlay } from './CalibrationOverlay';
 import { CountdownRingOverlay } from './CountdownRingOverlay';
 import { TopDownRadarHUD } from './TopDownRadarHUD';
 import { useRecordingStore } from '@store/index';
-import { useVehicleVideoStore } from '@store/vehicleVideoStore';
+import { enqueueVideoUpload } from '../services/videoUploadRunner';
 import { CameraHUD, FontFamily } from '@shared/ui/tokens';
 import type { RecordingStatus } from '@features/recording';
 
@@ -111,8 +111,6 @@ export function RecordScreen() {
   const latestVideoPath = useRecordingStore((s) => s.latestVideoPath);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
-
-  const resetVideoUpload = useVehicleVideoStore((s) => s.reset);
 
   const { frameProcessor, detectionBBox } = useVehicleDetection();
   const { startRecording, stopRecording } = useVideoRecorder(cameraRef, vehicleId ?? null);
@@ -204,18 +202,22 @@ export function RecordScreen() {
     };
   }, [status, elapsedSeconds]);
 
-  // Navigate to dedicated upload screen when recording is complete
+  // Queue the upload and leave: it continues in background
   useEffect(() => {
     if (status !== 'complete' || latestVideoPath == null) return;
     setStatus('idle');
-    resetVideoUpload();
+
+    // The recording says which vehicle it is of; a late one may belong to an earlier screen
+    const recording = useRecordingStore.getState().savedRecordings
+      .find((r) => r.videoPath === latestVideoPath);
+    if (recording?.vehicleId) enqueueVideoUpload(recording.vehicleId, recording);
 
     if (vehicleId == null) {
       router.replace('/(app)/menu');
       return;
     }
 
-    router.replace({ pathname: '/(app)/video-upload', params: { vehicleId } });
+    router.replace({ pathname: '/(app)/vehicle-detail', params: { id: vehicleId } });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, latestVideoPath, vehicleId]);
 

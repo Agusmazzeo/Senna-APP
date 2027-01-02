@@ -1,13 +1,7 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import { storage } from '@shared/native-config/storage';
+import { persist } from 'zustand/middleware';
+import { zustandStorage } from '@shared/native-config/zustandStorage';
 import type { RecordingStatus, SavedRecording, SensorSample } from '@features/recording';
-
-const mmkvStorage = {
-  getItem: (name: string) => storage.getString(name) ?? null,
-  setItem: (name: string, value: string) => storage.set(name, value),
-  removeItem: (name: string) => storage.delete(name),
-};
 
 interface RecordingState {
   status: RecordingStatus;
@@ -61,12 +55,9 @@ export const useRecordingStore = create<RecordingState>()(
     }),
     {
       name: 'recording-store',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: zustandStorage,
       // Only persist the recordings list — runtime state resets on app launch.
-      // Strip sensorLog from each recording: it's large in-memory data, not needed after upload.
-      partialize: (state) => ({
-        savedRecordings: state.savedRecordings.map(({ sensorLog: _sl, ...r }) => r),
-      }),
+      partialize: (state) => ({ savedRecordings: state.savedRecordings }),
     },
   ),
 );

@@ -5,6 +5,7 @@ import { useRecordingStore } from '@store/index';
 import { useSensorLogger } from './useSensorLogger';
 import { useGPSLogger } from './useGPSLogger';
 import { buildRecordingMetadata } from '../utils/buildRecordingMetadata';
+import { storeRecording } from '../services/recordingFiles';
 import type { DetectionEvent } from '@features/recording';
 
 export function useVideoRecorder(cameraRef: React.RefObject<Camera | null>, vehicleId: string | null = null) {
@@ -51,21 +52,20 @@ export function useVideoRecorder(cameraRef: React.RefObject<Camera | null>, vehi
           vehicleId,
         });
 
+        // Without a vehicle nothing can upload or delete it, so it stays in the cache
+        const stored = vehicleId
+          ? storeRecording(metadata.id, video.path, sensorLog)
+          : { videoPath: video.path };
+
         addSavedRecording({
           id: metadata.id,
-          videoPath: video.path,
+          ...stored,
           thumbnailPath: null,
           createdAt: metadata.createdAt,
           durationSeconds,
           vehicleId,
-          sensorLog,
         });
-
-        // Normalise to file:// URI for expo-video (VisionCamera returns bare paths on Android)
-        const videoUri = video.path.startsWith('file://')
-          ? video.path
-          : `file://${video.path}`;
-        setLatestVideoPath(videoUri);
+        setLatestVideoPath(stored.videoPath);
 
         setStatus('complete');
         setRecordingStartedAt(null);
@@ -85,6 +85,7 @@ export function useVideoRecorder(cameraRef: React.RefObject<Camera | null>, vehi
     setLatestVideoPath,
     flushSensorLog,
     flushGPSTrack,
+    vehicleId,
   ]);
 
   const stopRecording = useCallback(async () => {
