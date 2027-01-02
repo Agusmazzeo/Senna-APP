@@ -11,7 +11,7 @@ jest.mock('expo-file-system', () => ({
 }));
 
 jest.mock('@shared/api/config', () => ({
-  getSennaApiUrl: () => 'http://localhost:3000',
+  getSennaApiUrl: () => 'http://localhost:8000',
 }));
 
 jest.mock('@store/authStore', () => ({
@@ -34,7 +34,7 @@ describe('uploadVehicleImage', () => {
 
     expect(MockUploadTask).toHaveBeenCalledTimes(1);
     const [, url, options] = MockUploadTask.mock.calls[0] as [unknown, string, Record<string, unknown>];
-    expect(url).toBe('http://localhost:3000/api/v1/my/vehicles/vehicle-123/images');
+    expect(url).toBe('http://localhost:8000/api/v1/my/vehicles/vehicle-123/images');
     expect(options.fieldName).toBe('file');
   });
 

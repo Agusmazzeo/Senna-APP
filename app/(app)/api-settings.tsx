@@ -18,7 +18,7 @@ const PRESETS = [
   {
     key: 'local-senna',
     label: 'Local senna-api',
-    description: 'localhost:3000 + remote catalog',
+    description: 'localhost:8000 + remote catalog',
     sennaApiUrl: localDevCatalog.apiBaseUrl,
     catalogApiUrl: localDevCatalog.catalogBaseUrl,
   },

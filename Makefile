@@ -30,7 +30,7 @@ help:
 	@echo "    make run-dev          Start Metro debugger (requires installed APK)"
 	@echo "    make build-install    Native debug build + install (then make run-dev for Metro)"
 	@echo "    make build-standalone Bundle JS + install release APK (works without Metro)"
-	@echo "    make build-release    Release APK — works standalone, no Metro needed"
+	@echo "    make build-release    Same as build-standalone"
 	@echo ""
 	@echo "  Switch APIs at runtime: Ajustes → Entorno."
 	@echo "  Fast Refresh fires on file save. Ctrl-C stops Metro and logcat."
@@ -77,19 +77,8 @@ build-standalone:
 	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
 
 # ─── build-release ────────────────────────────────────────────────────────────
-# Full release APK — no Metro needed. Requires a release keystore.
-# Set KEYSTORE, KEY_ALIAS, KEYSTORE_PASS, KEY_PASS env vars before running.
+# Alias of build-standalone. Gradle bundles the JS itself (expo export:embed),
+# and the APK is signed with the same key as the app already on the phone.
+# APK: android/app/build/outputs/apk/release/app-release.apk
 
-build-release:
-	$(ADB) start-server
-	mkdir -p android/app/src/main/assets
-	EXPO_PUBLIC_APP_ENV=development $(NODE) $(NPX) react-native bundle \
-		--platform android \
-		--dev false \
-		--entry-file index.ts \
-		--bundle-output android/app/src/main/assets/index.android.bundle \
-		--assets-dest android/app/src/main/res
-	cd android && JAVA_HOME="$(JAVA_HOME)" ./gradlew assembleRelease
-	$(ADB) install -r android/app/build/outputs/apk/release/app-release-unsigned.apk
-	$(ADB) -s $(DEVICE) shell am start -n $(PACKAGE)/.MainActivity
-
+build-release: build-standalone

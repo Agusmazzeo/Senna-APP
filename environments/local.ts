@@ -2,6 +2,6 @@ import type { Environment } from './types';
 
 export const local: Environment = {
   name: 'local',
-  apiBaseUrl: 'http://localhost:3000',
+  apiBaseUrl: 'http://localhost:8000',
   catalogBaseUrl: 'http://localhost:3001/graphql',
 };
