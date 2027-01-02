@@ -71,7 +71,7 @@ export function ShotGuideOverlay({ shotName, progressDots, description, onClose,
 
       {/* Re-open guide button */}
       {!showGuide && !!description && (
-        <TouchableOpacity style={styles.infoBtn} onPress={() => setShowGuide(true)} pointerEvents="auto">
+        <TouchableOpacity style={styles.infoBtn} onPress={() => setShowGuide(true)}>
           <Text style={styles.infoBtnText}>ℹ</Text>
           <Text style={styles.infoBtnLabel}>Guía</Text>
         </TouchableOpacity>

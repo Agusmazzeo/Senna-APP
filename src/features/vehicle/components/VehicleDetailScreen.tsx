@@ -73,7 +73,7 @@ function StatusPillBadge({ variant }: { variant: PillVariant }) {
 // ── Spec row ─────────────────────────────────────────────────────────────────
 
 function SpecRow({ label, value, mono = false, odd }: {
-  label: string; value: string; mono?: boolean; odd: boolean;
+  label: string; value: string; mono?: boolean | undefined; odd: boolean;
 }) {
   return (
     <View style={[styles.specRow, odd && styles.specRowOdd]}>
@@ -143,7 +143,7 @@ export function VehicleDetailScreen() {
 
   const lightboxViewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
   const lightboxOnViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
+    ({ viewableItems }: { viewableItems: Array<{ index?: number | null | undefined }> }) => {
       const idx = viewableItems[0]?.index;
       if (idx != null) setLightboxIndex(idx);
     },

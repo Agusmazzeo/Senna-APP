@@ -21,10 +21,13 @@ const fakeApiVehicle = {
   plate: 'AA123BB',
   vin: null,
   exterior_color: 'Blanco',
+  interior_color: null,
   odometer: 45000,
+  price: null,
   status_id: 1,
   listing_type_id: 2,
   created_at: '2026-12-06T00:00:00Z',
+  updated_at: '2026-12-06T00:00:00Z',
   listing_type: 'INDIVIDUAL',
   status: 'AVAILABLE',
 };

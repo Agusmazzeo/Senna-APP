@@ -70,7 +70,7 @@ const MINI: Sz = {
 function resolveDisplayFormat(plate: string): 'old' | 'mercosur' {
   const complete = detectPlateFormat(plate);
   if (complete !== null) return complete;
-  if (plate.length >= 3 && /[A-Z]/i.test(plate[2])) return 'old';
+  if (plate.length >= 3 && /[A-Z]/i.test(plate.charAt(2))) return 'old';
   return 'mercosur';
 }
 

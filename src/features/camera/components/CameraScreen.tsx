@@ -14,7 +14,7 @@ export function CameraScreen() {
   const device = useCameraDevice();
   const format = useCameraFormat(device);
   const flashMode = useCameraStore((s) => s.flashMode);
-  const { pitch, roll } = useHorizonLevel();
+  const { pitch } = useHorizonLevel();
 
   const [activeGuide] = useState<VehicleGuide>(VEHICLE_GUIDES['front-34']!);
 
@@ -38,7 +38,7 @@ export function CameraScreen() {
         torch={flashMode === 'on' ? 'on' : 'off'}
         enableZoomGesture={false}
       />
-      <VehicleOverlay guide={activeGuide} pitch={pitch} roll={roll} />
+      <VehicleOverlay guide={activeGuide} pitch={pitch} />
     </View>
   );
 }

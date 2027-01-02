@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Canvas, Path, Circle, RoundedRect, Skia } from '@shopify/react-native-skia';
+import type { SkPath } from '@shopify/react-native-skia';
 import { useDerivedValue } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 import type { RecordingStatus } from '@features/recording';
@@ -38,11 +39,12 @@ const SEGMENT_PATHS = Array.from({ length: 12 }, (_, i) => {
 
 interface SegmentArcProps {
   index: number;
+  path: SkPath;
   status: RecordingStatus;
   maxAngleReachedSV: SharedValue<number>;
 }
 
-function SegmentArc({ index, status, maxAngleReachedSV }: SegmentArcProps) {
+function SegmentArc({ index, path, status, maxAngleReachedSV }: SegmentArcProps) {
   const color = useDerivedValue(() => {
     const completedSegs = Math.min(Math.floor(maxAngleReachedSV.value / 30), 12);
     if (index < completedSegs) return COLOR_COMPLETED;
@@ -53,7 +55,7 @@ function SegmentArc({ index, status, maxAngleReachedSV }: SegmentArcProps) {
 
   return (
     <Path
-      path={SEGMENT_PATHS[index]}
+      path={path}
       color={color}
       style="stroke"
       strokeWidth={5}
@@ -85,10 +87,11 @@ export function TopDownRadarHUD({ status, maxAngleReachedSV }: Props) {
         <Circle cx={CX} cy={CY} r={SIZE / 2 - 2} color="rgba(18,22,28,0.80)" />
 
         {/* 12 arc segments -- each is a SegmentArc sub-component */}
-        {SEGMENT_PATHS.map((_, i) => (
+        {SEGMENT_PATHS.map((path, i) => (
           <SegmentArc
             key={i}
             index={i}
+            path={path}
             status={status}
             maxAngleReachedSV={maxAngleReachedSV}
           />

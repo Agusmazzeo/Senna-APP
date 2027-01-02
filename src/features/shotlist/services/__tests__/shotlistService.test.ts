@@ -52,8 +52,8 @@ describe('fetchDefaultShotlist', () => {
     expect(result.name).toBe('Basic');
     expect(result.slug).toBe('basic');
     expect(result.items).toHaveLength(2);
-    expect(result.items[0].slug).toBe('front-34');
-    expect(result.items[0].is_required).toBe(true);
+    expect(result.items[0]!.slug).toBe('front-34');
+    expect(result.items[0]!.is_required).toBe(true);
   });
 
   it('propagates ApiError on failure', async () => {
@@ -68,6 +68,6 @@ describe('fetchDefaultShotlist', () => {
 
     const result = await fetchDefaultShotlist();
 
-    expect(result.items[1].avatar_cdn_url).toBeNull();
+    expect(result.items[1]!.avatar_cdn_url).toBeNull();
   });
 });

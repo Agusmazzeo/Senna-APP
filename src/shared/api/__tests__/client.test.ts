@@ -1,12 +1,14 @@
 import { apiFetch, ApiError } from '../client';
 
-// Minimal mock for authStore — no token
+// Minimal mock for authStore — no token unless a test sets one
+let mockToken: string | null = null;
 jest.mock('@store/authStore', () => ({
-  useAuthStore: { getState: () => ({ token: null }) },
+  useAuthStore: { getState: () => ({ token: mockToken }) },
 }));
 
 describe('apiFetch', () => {
   beforeEach(() => {
+    mockToken = null;
     global.fetch = jest.fn();
   });
 
@@ -30,17 +32,13 @@ describe('apiFetch', () => {
   });
 
   it('injects Authorization header when token exists', async () => {
-    jest.resetModules();
-    jest.mock('@store/authStore', () => ({
-      useAuthStore: { getState: () => ({ token: 'test-jwt' }) },
-    }));
-    const { apiFetch: apiFetchWithToken } = await import('../client');
+    mockToken = 'test-jwt';
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,
       status: 200,
       json: async () => ({}),
     });
-    await apiFetchWithToken('/health');
+    await apiFetch('/health');
     expect((global.fetch as jest.Mock).mock.calls[0][1].headers['Authorization']).toBe('Bearer test-jwt');
   });
 });

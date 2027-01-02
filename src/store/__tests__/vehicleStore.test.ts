@@ -33,7 +33,7 @@ describe('vehicleStore.fetchFromApi', () => {
     await useVehicleStore.getState().fetchFromApi();
     const vehicles = useVehicleStore.getState().savedVehicles;
     expect(vehicles).toHaveLength(1);
-    expect(vehicles[0].id).toBe('uuid-789');
-    expect(vehicles[0].make).toBe('Ford');
+    expect(vehicles[0]!.id).toBe('uuid-789');
+    expect(vehicles[0]!.make).toBe('Ford');
   });
 });

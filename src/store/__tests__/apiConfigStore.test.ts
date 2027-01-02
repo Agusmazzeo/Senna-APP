@@ -1,4 +1,5 @@
 import { useApiConfigStore } from '../apiConfigStore';
+import { Config } from '../../../environments';
 
 jest.mock('@shared/native-config/storage', () => ({
   storage: {
@@ -10,16 +11,13 @@ jest.mock('@shared/native-config/storage', () => ({
 
 describe('apiConfigStore', () => {
   beforeEach(() => {
-    useApiConfigStore.setState({
-      sennaApiUrl: 'http://localhost:8080',
-      catalogApiUrl: 'http://localhost:8000/graphql',
-    });
+    useApiConfigStore.setState(useApiConfigStore.getInitialState(), true);
   });
 
   it('has correct defaults', () => {
     const state = useApiConfigStore.getState();
-    expect(state.sennaApiUrl).toBe('http://localhost:8080');
-    expect(state.catalogApiUrl).toBe('http://localhost:8000/graphql');
+    expect(state.sennaApiUrl).toBe(Config.apiBaseUrl);
+    expect(state.catalogApiUrl).toBe(Config.catalogBaseUrl);
   });
 
   it('updates sennaApiUrl', () => {
@@ -37,7 +35,7 @@ describe('apiConfigStore', () => {
     useApiConfigStore.getState().setCatalogApiUrl('https://custom.catalog');
     useApiConfigStore.getState().resetToDefaults();
     const state = useApiConfigStore.getState();
-    expect(state.sennaApiUrl).toBe('http://localhost:8080');
-    expect(state.catalogApiUrl).toBe('http://localhost:8000/graphql');
+    expect(state.sennaApiUrl).toBe(Config.apiBaseUrl);
+    expect(state.catalogApiUrl).toBe(Config.catalogBaseUrl);
   });
 });

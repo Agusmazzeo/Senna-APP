@@ -1,5 +1,6 @@
 import { getSennaApiUrl } from '../config';
 import { useApiConfigStore } from '@store/apiConfigStore';
+import { Config } from '../../../../environments';
 
 jest.mock('@shared/native-config/storage', () => ({
   storage: { getString: jest.fn(), set: jest.fn(), delete: jest.fn() },
@@ -13,6 +14,6 @@ describe('getSennaApiUrl', () => {
 
   it('returns default when store is at defaults', () => {
     useApiConfigStore.getState().resetToDefaults();
-    expect(getSennaApiUrl()).toBe('http://localhost:8080');
+    expect(getSennaApiUrl()).toBe(Config.apiBaseUrl);
   });
 });

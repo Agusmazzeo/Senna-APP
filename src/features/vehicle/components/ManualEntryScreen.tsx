@@ -3,6 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -38,7 +39,7 @@ export function ManualEntryScreen() {
   const [plateFocused, setPlateFocused] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
   const latestTrimRef = useRef<string | null>(null);
-  const plateInputRef = useRef<TextInput>(null);
+  const plateInputRef = useRef<TextInputInstance>(null);
 
   const { years, makes, models, trims } = useVehicleCatalog(year, make, model);
 

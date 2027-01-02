@@ -98,21 +98,21 @@ export interface VehicleFormData {
   licensePlate: string;
   make: string;
   model: string;
-  year?: number;
-  trim?: string;
+  year?: number | undefined;
+  trim?: string | undefined;
 
   // Physical
   bodyType?: string;    // SEDAN 5 PUERTAS (from card)
-  color?: string;       // Manual only
+  color?: string | undefined;  // Manual only
 
   // Technical
-  chassisNumber?: string;
+  chassisNumber?: string | undefined;
   engineNumber?: string;
 
   // Admin
   use?: string;         // PRIVADO / COMERCIAL
   cedula?: string;      // Card number, e.g. ASU95565
-  odometer?: number;    // km, manual only
+  odometer?: number | undefined; // km, manual only
 
   // Meta
   entryMethod: 'card_scan' | 'manual';
