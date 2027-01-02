@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { apiFetch } from '@shared/api/client';
+import { useVideoUploadActivity } from '@store/videoUploadStore';
 import { useVehicleVideo } from '../useVehicleVideo';
 
 jest.mock('@shared/api/client', () => ({ apiFetch: jest.fn(), ApiError: class extends Error {} }));
@@ -20,5 +21,20 @@ it('shows processing at once and ignores a response requested before the submit'
 
   expect(result.current.video?.status).toBe('processing');
   expect(result.current.video?.updated_at).not.toBe(uploaded.updated_at);
+  unmount();
+});
+
+it('shows a video that finished uploading in background, only for its vehicle', async () => {
+  fetchMock.mockResolvedValueOnce(null);
+  const { result, unmount } = renderHook(() => useVehicleVideo('car'));
+  await act(async () => {});
+
+  const video = { ...uploaded, vehicle_id: 'other' } as never;
+  act(() => useVideoUploadActivity.setState({ lastUploaded: video }));
+  expect(result.current.video).toBeNull();
+
+  const mine = { ...uploaded, vehicle_id: 'car' } as never;
+  act(() => useVideoUploadActivity.setState({ lastUploaded: mine }));
+  expect(result.current.video).toBe(mine);
   unmount();
 });

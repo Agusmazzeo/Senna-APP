@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetch, ApiError } from '@shared/api/client';
+import { useVideoUploadActivity } from '@store/videoUploadStore';
 
 export interface VehicleVideoData {
   id: string;
@@ -58,6 +59,16 @@ export function useVehicleVideo(vehicleId: string | null) {
   useEffect(() => {
     fetchVideo();
   }, [fetchVideo]);
+
+  // An upload that finishes in background answers with the new video
+  useEffect(() => useVideoUploadActivity.subscribe(({ lastUploaded }, previous) => {
+    if (lastUploaded === previous.lastUploaded || lastUploaded?.vehicle_id !== vehicleId) return;
+    // A request still pending predates the upload
+    latest.current++;
+    pendingSince.current = null;
+    setLoading(false);
+    setVideo(lastUploaded);
+  }), [vehicleId]);
 
   // For an accepted submit, so the screen does not depend on the next request succeeding
   const markProcessing = useCallback(() => {
